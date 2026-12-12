@@ -1,0 +1,108 @@
+==== Curves(new): 5
+- Curve 'CurveDeg3' splines:1 control-points:4
+  - attr 'curve_type' INT8 CURVE
+    - 3 
+  - attr 'cyclic' BOOLEAN CURVE
+    - 0 
+  - attr 'knots_mode' INT8 CURVE
+    - 0 
+  - attr 'nurbs_order' INT8 CURVE
+    - 3 
+  - attr 'nurbs_weight' FLOAT POINT
+    - 1.000 1.000 1.000 1.000 
+  - attr 'position' FLOAT_VECTOR POINT
+    - (6.000, -2.000, 0.000)
+    - (6.000, 2.000, 0.000)
+    - (10.000, 2.000, 0.000)
+    - (10.000, -2.000, 0.000)
+
+- Curve 'nurbs_curves' splines:1 control-points:4
+  - attr 'curve_type' INT8 CURVE
+    - 3 
+  - attr 'cyclic' BOOLEAN CURVE
+    - 0 
+  - attr 'knots_mode' INT8 CURVE
+    - 0 
+  - attr 'nurbs_order' INT8 CURVE
+    - 4 
+  - attr 'nurbs_weight' FLOAT POINT
+    - 1.000 1.000 1.000 1.000 
+  - attr 'position' FLOAT_VECTOR POINT
+    - (-2.000, -2.000, 0.000)
+    - (-2.000, 2.000, 0.000)
+    - (2.000, 2.000, 0.000)
+    - (2.000, -2.000, 0.000)
+
+- Curve 'NurbsCurveCyclic' splines:1 control-points:4
+  - attr 'curve_type' INT8 CURVE
+    - 3 
+  - attr 'cyclic' BOOLEAN CURVE
+    - 1 
+  - attr 'knots_mode' INT8 CURVE
+    - 0 
+  - attr 'nurbs_order' INT8 CURVE
+    - 4 
+  - attr 'nurbs_weight' FLOAT POINT
+    - 1.000 1.000 1.000 1.000 
+  - attr 'position' FLOAT_VECTOR POINT
+    - (-6.000, -2.000, 0.000)
+    - (-6.000, 2.000, 0.000)
+    - (-2.000, 2.000, 0.000)
+    - (-2.000, -2.000, 0.000)
+
+- Curve 'NurbsCurveDiffWeights' splines:1 control-points:4
+  - attr 'curve_type' INT8 CURVE
+    - 3 
+  - attr 'cyclic' BOOLEAN CURVE
+    - 0 
+  - attr 'knots_mode' INT8 CURVE
+    - 0 
+  - attr 'nurbs_order' INT8 CURVE
+    - 4 
+  - attr 'nurbs_weight' FLOAT POINT
+    - 1.000 1.000 1.000 1.000 
+  - attr 'position' FLOAT_VECTOR POINT
+    - (2.000, -2.000, 0.000)
+    - (2.000, 2.000, 0.000)
+    - (6.000, 2.000, 0.000)
+    - (6.000, -2.000, 0.000)
+
+- Curve 'NurbsCurveEndpoint' splines:1 control-points:4
+  - attr 'curve_type' INT8 CURVE
+    - 3 
+  - attr 'cyclic' BOOLEAN CURVE
+    - 0 
+  - attr 'knots_mode' INT8 CURVE
+    - 3 
+  - attr 'nurbs_order' INT8 CURVE
+    - 4 
+  - attr 'nurbs_weight' FLOAT POINT
+    - 1.000 1.000 1.000 1.000 
+  - attr 'position' FLOAT_VECTOR POINT
+    - (-10.000, -2.000, 0.000)
+    - (-10.000, 2.000, 0.000)
+    - (-6.000, 2.000, 0.000)
+    - (-6.000, -2.000, 0.000)
+
+==== Objects: 5
+- Obj 'CurveDeg3' CURVES data:'CurveDeg3'
+  - pos 0.000, 0.000, 0.000
+  - rot 1.571, 0.000, 0.000 (XYZ)
+  - scl 1.000, 1.000, 1.000
+- Obj 'nurbs_curves' CURVES data:'nurbs_curves'
+  - pos 0.000, 0.000, 0.000
+  - rot 1.571, 0.000, 0.000 (XYZ)
+  - scl 1.000, 1.000, 1.000
+- Obj 'NurbsCurveCyclic' CURVES data:'NurbsCurveCyclic'
+  - pos 0.000, 0.000, 0.000
+  - rot 1.571, 0.000, 0.000 (XYZ)
+  - scl 1.000, 1.000, 1.000
+- Obj 'NurbsCurveDiffWeights' CURVES data:'NurbsCurveDiffWeights'
+  - pos 0.000, 0.000, 0.000
+  - rot 1.571, 0.000, 0.000 (XYZ)
+  - scl 1.000, 1.000, 1.000
+- Obj 'NurbsCurveEndpoint' CURVES data:'NurbsCurveEndpoint'
+  - pos 0.000, 0.000, 0.000
+  - rot 1.571, 0.000, 0.000 (XYZ)
+  - scl 1.000, 1.000, 1.000
+

@@ -1,0 +1,392 @@
+/* SPDX-FileCopyrightText: 2023 Blender Authors
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+
+/** \file
+ * \ingroup editor/io
+ */
+
+#ifdef WITH_IO_PLY
+
+#  include "BKE_context.hh"
+#  include "BKE_file_handler.hh"
+#  include "BKE_main.hh"
+#  include "BKE_report.hh"
+
+#  include "BLI_string.hh"
+#  include "BLI_string_utf8.hh"
+
+#  include "WM_api.hh"
+#  include "WM_types.hh"
+
+#  include "DNA_space_types.h"
+
+#  include "ED_fileselect.hh"
+#  include "ED_outliner.hh"
+
+#  include "RNA_access.hh"
+#  include "RNA_builder.hh"
+#  include "RNA_define.hh"
+
+#  include "BLT_translation.hh"
+
+#  include "UI_interface.hh"
+#  include "UI_interface_layout.hh"
+#  include "UI_resources.hh"
+
+#  include "IO_orientation.hh"
+
+#  include "IO_ply.hh"
+#  include "io_ply_ops.hh"
+#  include "io_utils.hh"
+
+namespace blender {
+
+static const EnumPropertyItem ply_vertex_colors_mode[] = {
+    {int(ePLYVertexColorMode::None), "NONE", 0, "None", "Do not import/export color attributes"},
+    {int(ePLYVertexColorMode::sRGB),
+     "SRGB",
+     0,
+     "sRGB",
+     "Vertex colors in the file are in sRGB color space"},
+    {int(ePLYVertexColorMode::Linear),
+     "LINEAR",
+     0,
+     "Linear",
+     "Vertex colors in the file are in linear color space"}};
+
+static const EnumPropertyItem io_ply_export_evaluation_mode[] = {
+    {DAG_EVAL_RENDER, "DAG_EVAL_RENDER", 0, "Render", "Export objects as they appear in render"},
+    {DAG_EVAL_VIEWPORT,
+     "DAG_EVAL_VIEWPORT",
+     0,
+     "Viewport",
+     "Export objects as they appear in the viewport (Multiresolution modifiers in Sculpt Mode "
+     "will not be evaluated)"}};
+
+static wmOperatorStatus wm_ply_export_invoke(bContext *C,
+                                             wmOperator *op,
+                                             const wmEvent * /*event*/)
+{
+  ED_fileselect_ensure_default_filepath(C, op, ".ply");
+
+  WM_event_add_fileselect(C, op);
+  return OPERATOR_RUNNING_MODAL;
+}
+
+static wmOperatorStatus wm_ply_export_exec(bContext *C, wmOperator *op)
+{
+  if (!RNA_struct_property_is_set_ex(op->ptr, "filepath", false)) {
+    BKE_report(op->reports, RPT_ERROR, "No filepath given");
+    return OPERATOR_CANCELLED;
+  }
+  PLYExportParams export_params;
+  export_params.file_base_for_tests[0] = '\0';
+  RNA_string_get(op->ptr, "filepath", export_params.filepath);
+  export_params.blen_filepath = CTX_data_main(C)->filepath;
+
+  export_params.forward_axis = RNA_enum_get<eIOAxis>(op->ptr, "forward_axis");
+  export_params.up_axis = RNA_enum_get<eIOAxis>(op->ptr, "up_axis");
+  export_params.global_scale = RNA_float_get(op->ptr, "global_scale");
+  export_params.apply_modifiers = RNA_boolean_get(op->ptr, "apply_modifiers");
+  export_params.evaluation_mode = RNA_enum_get<eEvaluationMode>(op->ptr, "evaluation_mode");
+
+  export_params.export_selected_objects = RNA_boolean_get(op->ptr, "export_selected_objects");
+  export_params.export_uv = RNA_boolean_get(op->ptr, "export_uv");
+  export_params.export_normals = RNA_boolean_get(op->ptr, "export_normals");
+  export_params.vertex_colors = RNA_enum_get<ePLYVertexColorMode>(op->ptr, "export_colors");
+  export_params.export_attributes = RNA_boolean_get(op->ptr, "export_attributes");
+  export_params.export_triangulated_mesh = RNA_boolean_get(op->ptr, "export_triangulated_mesh");
+  export_params.ascii_format = RNA_boolean_get(op->ptr, "ascii_format");
+
+  RNA_string_get(op->ptr, "collection", export_params.collection);
+
+  export_params.reports = op->reports;
+
+  PLY_export(C, export_params);
+
+  if (BKE_reports_contain(op->reports, RPT_ERROR)) {
+    return OPERATOR_CANCELLED;
+  }
+
+  BKE_report(op->reports, RPT_INFO, "File exported successfully");
+  return OPERATOR_FINISHED;
+}
+
+static void wm_ply_export_draw(bContext *C, wmOperator *op)
+{
+  ui::Layout &layout = *op->layout;
+  PointerRNA *ptr = op->ptr;
+
+  layout.use_property_split_set(true);
+  layout.use_property_decorate_set(false);
+
+  if (ui::Layout *panel = layout.panel(C, "PLY_export_general", false, IFACE_("General"))) {
+    ui::Layout &col = panel->column(false);
+
+    {
+      ui::Layout &sub = col.column(false, IFACE_("Format"));
+      sub.prop(ptr, "ascii_format", UI_ITEM_NONE, IFACE_("ASCII"), ICON_NONE);
+    }
+    /* The Selection only options only make sense when using regular export. */
+    if (CTX_wm_space_file(C)) {
+      ui::Layout &sub = col.column(false, IFACE_("Include"));
+      sub.prop(ptr, "export_selected_objects", UI_ITEM_NONE, IFACE_("Selection Only"), ICON_NONE);
+    }
+
+    col.prop(ptr, "global_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "forward_axis", UI_ITEM_NONE, IFACE_("Forward Axis"), ICON_NONE);
+    col.prop(ptr, "up_axis", UI_ITEM_NONE, IFACE_("Up Axis"), ICON_NONE);
+  }
+
+  if (ui::Layout *panel = layout.panel(C, "PLY_export_geometry", false, IFACE_("Geometry"))) {
+    ui::Layout &col = panel->column(false);
+
+    col.prop(ptr, "export_uv", UI_ITEM_NONE, IFACE_("UV Coordinates"), ICON_NONE);
+    col.prop(ptr, "export_normals", UI_ITEM_NONE, IFACE_("Vertex Normals"), ICON_NONE);
+    col.prop(ptr, "export_attributes", UI_ITEM_NONE, IFACE_("Vertex Attributes"), ICON_NONE);
+    col.prop(ptr, "export_colors", UI_ITEM_NONE, IFACE_("Vertex Colors"), ICON_NONE);
+
+    col.prop(
+        ptr, "export_triangulated_mesh", UI_ITEM_NONE, IFACE_("Triangulated Mesh"), ICON_NONE);
+    col.prop(ptr, "apply_modifiers", UI_ITEM_NONE, IFACE_("Apply Modifiers"), ICON_NONE);
+    col.prop(ptr, "evaluation_mode", UI_ITEM_NONE, IFACE_("Properties"), ICON_NONE);
+  }
+}
+
+/**
+ * Return true if any property in the UI is changed.
+ */
+static bool wm_ply_export_check(bContext * /*C*/, wmOperator *op)
+{
+  char filepath[FILE_MAX];
+  bool changed = false;
+  RNA_string_get(op->ptr, "filepath", filepath);
+
+  if (!BLI_path_extension_check(filepath, ".ply")) {
+    BLI_path_extension_ensure(filepath, ".ply");
+    RNA_string_set(op->ptr, "filepath", filepath);
+    changed = true;
+  }
+  return changed;
+}
+
+void WM_OT_ply_export(wmOperatorType *ot)
+{
+  ot->name = "Export PLY";
+  ot->description = "Save the scene to a PLY file";
+  ot->idname = "WM_OT_ply_export";
+
+  ot->invoke = wm_ply_export_invoke;
+  ot->exec = wm_ply_export_exec;
+  ot->poll = WM_operator_winactive;
+  ot->ui = wm_ply_export_draw;
+  ot->check = wm_ply_export_check;
+
+  ot->flag = OPTYPE_PRESET;
+
+  WM_operator_properties_filesel(ot,
+                                 FILE_TYPE_FOLDER,
+                                 FILE_BLENDER,
+                                 FILE_SAVE,
+                                 WM_FILESEL_FILEPATH | WM_FILESEL_SHOW_PROPS,
+                                 FILE_DEFAULTDISPLAY,
+                                 FILE_SORT_DEFAULT);
+
+  /* Object transform options. */
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("forward_axis")
+      .label("Forward Axis")
+      .items(io_transform_axis)
+      .default_value(IO_AXIS_Y)
+      .update(io_ui_forward_axis_update);
+  srna.add_enum("up_axis")
+      .label("Up Axis")
+      .items(io_transform_axis)
+      .default_value(IO_AXIS_Z)
+      .update(io_ui_up_axis_update);
+  srna.add_float("global_scale")
+      .label("Scale")
+      .description(
+          "Value by which to enlarge or shrink the objects with respect to the world's origin")
+      .default_value(1.0f)
+      .range(0.0001f, 10000.0f)
+      .step(1);
+  /* File Writer options. */
+  srna.add_bool("apply_modifiers")
+      .label("Apply Modifiers")
+      .description("Apply modifiers to exported meshes")
+      .default_value(true);
+  srna.add_enum("evaluation_mode")
+      .label("Object Properties")
+      .description(
+          "Determines properties like object visibility, modifiers etc., where they differ "
+          "for Render and Viewport")
+      .items(io_ply_export_evaluation_mode)
+      .default_value(DAG_EVAL_VIEWPORT);
+  srna.add_bool("export_selected_objects")
+      .label("Export Selected Objects")
+      .description("Export only selected objects instead of all supported objects");
+  srna.add_string("collection")
+      .label("Source Collection")
+      .description("Export only objects from this collection (and its children)")
+      .maxlength(MAX_ID_NAME - 2)
+      .hidden();
+
+  srna.add_bool("export_uv").label("Export UVs").default_value(true);
+  srna.add_bool("export_normals")
+      .label("Export Vertex Normals")
+      .description(
+          "Export specific vertex normals if available, export calculated normals otherwise");
+  srna.add_enum("export_colors")
+      .label("Export Vertex Colors")
+      .description("Export vertex color attributes")
+      .items(ply_vertex_colors_mode)
+      .default_value(int(ePLYVertexColorMode::sRGB));
+  srna.add_bool("export_attributes")
+      .label("Export Vertex Attributes")
+      .description("Export custom vertex attributes")
+      .default_value(true);
+  srna.add_bool("export_triangulated_mesh")
+      .label("Export Triangulated Mesh")
+      .description(
+          "All ngons with four or more vertices will be triangulated. Meshes in "
+          "the scene will not be affected. Behaves like Triangulate Modifier with "
+          "ngon-method: \"Beauty\", quad-method: \"Shortest Diagonal\", min vertices: 4");
+  srna.add_bool("ascii_format")
+      .label("ASCII Format")
+      .description("Export file in ASCII format, export as binary otherwise");
+
+  /* Only show `.ply` files by default. */
+  srna.add_string("filter_glob").label("Extension Filter").default_value("*.ply").hidden();
+}
+
+static wmOperatorStatus wm_ply_import_exec(bContext *C, wmOperator *op)
+{
+  PLYImportParams params;
+  params.forward_axis = RNA_enum_get<eIOAxis>(op->ptr, "forward_axis");
+  params.up_axis = RNA_enum_get<eIOAxis>(op->ptr, "up_axis");
+  params.use_scene_unit = RNA_boolean_get(op->ptr, "use_scene_unit");
+  params.global_scale = RNA_float_get(op->ptr, "global_scale");
+  params.merge_verts = RNA_boolean_get(op->ptr, "merge_verts");
+  params.import_attributes = RNA_boolean_get(op->ptr, "import_attributes");
+  params.vertex_colors = RNA_enum_get<ePLYVertexColorMode>(op->ptr, "import_colors");
+
+  params.reports = op->reports;
+
+  const auto paths = ed::io::paths_from_operator_properties(op->ptr);
+
+  if (paths.is_empty()) {
+    BKE_report(op->reports, RPT_ERROR, "No filepath given");
+    return OPERATOR_CANCELLED;
+  }
+  for (const auto &path : paths) {
+    STRNCPY(params.filepath, path.c_str());
+    PLY_import(C, params);
+  };
+
+  Scene *scene = CTX_data_scene(C);
+  WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, scene);
+  WM_event_add_notifier(C, NC_SCENE | ND_OB_ACTIVE, scene);
+  WM_event_add_notifier(C, NC_SCENE | ND_LAYER_CONTENT, scene);
+  ED_outliner_select_sync_from_object_tag(C);
+
+  return OPERATOR_FINISHED;
+}
+
+static void ui_ply_import_settings(const bContext *C, ui::Layout &layout, PointerRNA *ptr)
+{
+  layout.use_property_split_set(true);
+  layout.use_property_decorate_set(false);
+
+  if (ui::Layout *panel = layout.panel(C, "PLY_import_general", false, IFACE_("General"))) {
+    ui::Layout &col = panel->column(false);
+    col.prop(ptr, "global_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "use_scene_unit", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "forward_axis", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "up_axis", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  }
+
+  if (ui::Layout *panel = layout.panel(C, "PLY_import_options", false, IFACE_("Options"))) {
+    ui::Layout &col = panel->column(false);
+    col.prop(ptr, "merge_verts", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "import_colors", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  }
+}
+
+static void wm_ply_import_draw(bContext *C, wmOperator *op)
+{
+  ui_ply_import_settings(C, *op->layout, op->ptr);
+}
+
+void WM_OT_ply_import(wmOperatorType *ot)
+{
+  ot->name = "Import PLY";
+  ot->description = "Import an PLY file as an object";
+  ot->idname = "WM_OT_ply_import";
+
+  ot->invoke = ed::io::filesel_drop_import_invoke;
+  ot->exec = wm_ply_import_exec;
+  ot->ui = wm_ply_import_draw;
+  ot->poll = WM_operator_winactive;
+  ot->flag = OPTYPE_UNDO | OPTYPE_PRESET;
+
+  WM_operator_properties_filesel(ot,
+                                 FILE_TYPE_FOLDER,
+                                 FILE_BLENDER,
+                                 FILE_OPENFILE,
+                                 WM_FILESEL_FILEPATH | WM_FILESEL_FILES | WM_FILESEL_DIRECTORY |
+                                     WM_FILESEL_SHOW_PROPS,
+                                 FILE_DEFAULTDISPLAY,
+                                 FILE_SORT_DEFAULT);
+
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("global_scale")
+      .label("Scale")
+      .default_value(1.0f)
+      .range(1e-6f, 1e6f)
+      .soft_range(0.001f, 1000.0f)
+      .step(1);
+  srna.add_bool("use_scene_unit")
+      .label("Scene Unit")
+      .description("Apply current scene's unit (as defined by unit scale) to imported data");
+  srna.add_enum("forward_axis")
+      .label("Forward Axis")
+      .items(io_transform_axis)
+      .default_value(IO_AXIS_Y)
+      .update(io_ui_forward_axis_update);
+  srna.add_enum("up_axis")
+      .label("Up Axis")
+      .items(io_transform_axis)
+      .default_value(IO_AXIS_Z)
+      .update(io_ui_up_axis_update);
+  srna.add_bool("merge_verts").label("Merge Vertices").description("Merges vertices by distance");
+  srna.add_enum("import_colors")
+      .label("Vertex Colors")
+      .description("Import vertex color attributes")
+      .items(ply_vertex_colors_mode)
+      .default_value(int(ePLYVertexColorMode::sRGB));
+  srna.add_bool("import_attributes")
+      .label("Vertex Attributes")
+      .description("Import custom vertex attributes")
+      .default_value(true);
+
+  /* Only show `.ply` files by default. */
+  srna.add_string("filter_glob").label("Extension Filter").default_value("*.ply").hidden();
+}
+
+namespace ed::io {
+void ply_file_handler_add()
+{
+  auto fh = std::make_unique<bke::FileHandlerType>();
+  STRNCPY_UTF8(fh->idname, "IO_FH_ply");
+  STRNCPY_UTF8(fh->import_operator, "WM_OT_ply_import");
+  STRNCPY_UTF8(fh->export_operator, "WM_OT_ply_export");
+  STRNCPY_UTF8(fh->label, "Stanford PLY");
+  STRNCPY_UTF8(fh->file_extensions_str, ".ply");
+  fh->poll_drop = poll_file_object_drop;
+  bke::file_handler_add(std::move(fh));
+}
+}  // namespace ed::io
+}  // namespace blender
+#endif /* WITH_IO_PLY */

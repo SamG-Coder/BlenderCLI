@@ -1,0 +1,1896 @@
+/* SPDX-FileCopyrightText: 2009 Blender Authors
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+
+/** \file
+ * \ingroup RNA
+ */
+
+#include <cctype>
+#include <cstdlib>
+
+#include "RNA_builder.hh"
+#include "RNA_define.hh"
+#include "RNA_enum_types.hh"
+
+#include "DNA_screen_types.h"
+#include "DNA_space_types.h"
+#include "DNA_windowmanager_types.h"
+
+#include "ED_screen.hh"
+
+#include "UI_interface_c.hh"
+#include "UI_interface_icons.hh"
+#include "UI_interface_types.hh"
+
+#include "wm_cursors.hh"
+#include "wm_event_types.hh"
+
+#include "WM_api.hh"
+#include "WM_types.hh"
+
+#include "rna_internal.hh" /* own include */
+
+namespace blender {
+
+/* confusing 2 enums mixed up here */
+static const EnumPropertyItem rna_enum_window_cursor_items_data[] = {
+    {WM_CURSOR_DEFAULT, "DEFAULT", 0, "Default", ""},
+    {WM_CURSOR_NONE, "NONE", 0, "None", ""},
+    {WM_CURSOR_WAIT, "WAIT", 0, "Wait", ""},
+    {WM_CURSOR_EDIT, "CROSSHAIR", 0, "Crosshair", ""},
+    {WM_CURSOR_X_MOVE, "MOVE_X", 0, "Move-X", ""},
+    {WM_CURSOR_Y_MOVE, "MOVE_Y", 0, "Move-Y", ""},
+
+    /* new */
+    {WM_CURSOR_KNIFE, "KNIFE", 0, "Knife", ""},
+    {WM_CURSOR_TEXT_EDIT, "TEXT", 0, "Text", ""},
+    {WM_CURSOR_PAINT_BRUSH, "PAINT_BRUSH", 0, "Paint Brush", ""},
+    {WM_CURSOR_PAINT, "PAINT_CROSS", 0, "Paint Cross", ""},
+    {WM_CURSOR_DOT, "DOT", 0, "Dot Cursor", ""},
+    {WM_CURSOR_ERASER, "ERASER", 0, "Eraser", ""},
+    {WM_CURSOR_HAND, "HAND", 0, "Open Hand", ""},
+    {WM_CURSOR_HAND_POINT, "HAND_POINT", 0, "Pointing Hand", ""},
+    {WM_CURSOR_HAND_CLOSED, "HAND_CLOSED", 0, "Closed Hand", ""},
+    {WM_CURSOR_EW_SCROLL, "SCROLL_X", 0, "Scroll-X", ""},
+    {WM_CURSOR_NS_SCROLL, "SCROLL_Y", 0, "Scroll-Y", ""},
+    {WM_CURSOR_NSEW_SCROLL, "SCROLL_XY", 0, "Scroll-XY", ""},
+    {WM_CURSOR_EYEDROPPER, "EYEDROPPER", 0, "Eyedropper", ""},
+    {WM_CURSOR_PICK_AREA, "PICK_AREA", 0, "Pick Area", ""},
+    {WM_CURSOR_STOP, "STOP", 0, "Stop", ""},
+    {WM_CURSOR_COPY, "COPY", 0, "Copy", ""},
+    {WM_CURSOR_CROSS, "CROSS", 0, "Cross", ""},
+    {WM_CURSOR_MUTE, "MUTE", 0, "Mute", ""},
+    {WM_CURSOR_ZOOM_IN, "ZOOM_IN", 0, "Zoom In", ""},
+    {WM_CURSOR_ZOOM_OUT, "ZOOM_OUT", 0, "Zoom Out", ""},
+};
+const Span<EnumPropertyItem> rna_enum_window_cursor_items = rna_enum_window_cursor_items_data;
+
+}  // namespace blender
+
+#ifdef RNA_RUNTIME
+
+#  include "AS_remote_library.hh"
+
+#  include "DNA_userdef_types.h"
+
+#  include "ED_geometry.hh"
+#  include "ED_screen.hh"
+
+#  include "BLI_listbase.hh"
+#  include "BLI_string.hh"
+#  include "BLI_string_utf8.hh"
+
+#  include "BKE_context.hh"
+#  include "BKE_global.hh"
+#  include "BKE_main.hh"
+#  include "BKE_report.hh"
+#  include "BKE_undo_system.hh"
+
+#  include "UI_interface_c.hh"
+
+#  include "WM_types.hh"
+
+namespace blender {
+
+/* Needed since RNA doesn't use `const` in function signatures. */
+static bool rna_KeyMapItem_compare(wmKeyMapItem *k1, wmKeyMapItem *k2)
+{
+  return WM_keymap_item_compare(k1, k2);
+}
+
+static void rna_KeyMapItem_to_string(wmKeyMapItem *kmi, bool compact, char *result)
+{
+  BLI_strncpy(
+      result, WM_keymap_item_to_string(kmi, compact).value_or("").c_str(), UI_MAX_SHORTCUT_STR);
+}
+
+static wmKeyMap *rna_keymap_active(wmKeyMap *km, bContext *C)
+{
+  wmWindowManager *wm = CTX_wm_manager(C);
+  return WM_keymap_active(wm, km);
+}
+
+static void rna_keymap_restore_to_default(wmKeyMap *km, bContext *C)
+{
+  WM_keymap_restore_to_default(km, CTX_wm_manager(C));
+}
+
+static void rna_keymap_restore_item_to_default(wmKeyMap *km, bContext *C, wmKeyMapItem *kmi)
+{
+  WM_keymap_item_restore_to_default(CTX_wm_manager(C), km, kmi);
+}
+
+static void rna_Operator_report(wmOperator *op, int type, const char *msg)
+{
+  BKE_report(op->reports, eReportType(type), msg);
+}
+
+static bool rna_Operator_is_repeat(wmOperator *op, bContext *C)
+{
+  return WM_operator_is_repeat(C, op);
+}
+
+/* since event isn't needed... */
+static void rna_Operator_enum_search_invoke(bContext *C, wmOperator *op)
+{
+  WM_enum_search_invoke(C, op, nullptr);
+}
+
+static int rna_Operator_ui_popup(bContext *C, wmOperator *op, int width, bool auto_keymap)
+{
+  return wmOperatorStatus(WM_operator_ui_popup(C, op, width, auto_keymap));
+}
+
+static bool rna_event_modal_handler_add(bContext *C, ReportList *reports, wmOperator *op)
+{
+  wmWindow *win = CTX_wm_window(C);
+  if (win == nullptr) {
+    BKE_report(reports, RPT_ERROR, "No active window in context!");
+    return false;
+  }
+  ScrArea *area = CTX_wm_area(C);
+  ARegion *region = CTX_wm_region(C);
+  return WM_event_add_modal_handler_ex(win, area, region, op) != nullptr;
+}
+
+static wmTimer *rna_event_timer_add(wmWindowManager *wm, float time_step, wmWindow *win)
+{
+  /* NOTE: we need a way for Python to know event types, `TIMER` is hard coded. */
+  return WM_event_timer_add(wm, win, TIMER, time_step);
+}
+
+static void rna_event_timer_remove(wmWindowManager *wm, wmTimer *timer)
+{
+  WM_event_timer_remove(wm, timer->win, timer);
+}
+
+static wmGizmoGroupType *wm_gizmogrouptype_find_for_add_remove(ReportList *reports,
+                                                               const char *idname)
+{
+  wmGizmoGroupType *gzgt = WM_gizmogrouptype_find(idname, true);
+  if (gzgt == nullptr) {
+    BKE_reportf(reports, RPT_ERROR, "Gizmo group type '%s' not found!", idname);
+    return nullptr;
+  }
+  if (gzgt->flag & WM_GIZMOGROUPTYPE_PERSISTENT) {
+    BKE_reportf(reports, RPT_ERROR, "Gizmo group '%s' has 'PERSISTENT' option set!", idname);
+    return nullptr;
+  }
+  return gzgt;
+}
+
+static void rna_gizmo_group_type_ensure(ReportList *reports, const char *idname)
+{
+  wmGizmoGroupType *gzgt = wm_gizmogrouptype_find_for_add_remove(reports, idname);
+  if (gzgt != nullptr) {
+    WM_gizmo_group_type_ensure_ptr(gzgt);
+  }
+}
+
+static void rna_gizmo_group_type_unlink_delayed(ReportList *reports, const char *idname)
+{
+  wmGizmoGroupType *gzgt = wm_gizmogrouptype_find_for_add_remove(reports, idname);
+  if (gzgt != nullptr) {
+    WM_gizmo_group_type_unlink_delayed_ptr(gzgt);
+  }
+}
+
+/* Placeholder data for final implementation of a true progress-bar. */
+static struct wmStaticProgress {
+  float min;
+  float max;
+  bool is_valid;
+} wm_progress_state = {0, 0, false};
+
+static void rna_progress_begin(wmWindowManager * /*wm*/, float min, float max)
+{
+  float range = max - min;
+  if (range != 0) {
+    wm_progress_state.min = min;
+    wm_progress_state.max = max;
+    wm_progress_state.is_valid = true;
+  }
+  else {
+    wm_progress_state.is_valid = false;
+  }
+}
+
+static void rna_progress_update(wmWindowManager *wm, float value)
+{
+  if (wm_progress_state.is_valid) {
+    /* Map to factor 0..1. */
+    wmWindow *win = wm->runtime->winactive;
+    if (win) {
+      const float progress_factor = (value - wm_progress_state.min) /
+                                    (wm_progress_state.max - wm_progress_state.min);
+      WM_cursor_progress(win, progress_factor);
+    }
+  }
+}
+
+static void rna_progress_end(wmWindowManager *wm)
+{
+  if (wm_progress_state.is_valid) {
+    wmWindow *win = wm->runtime->winactive;
+    if (win) {
+      WM_cursor_modal_restore(win);
+      wm_progress_state.is_valid = false;
+    }
+  }
+}
+
+/* wrap these because of 'const wmEvent *' */
+static int rna_Operator_confirm(bContext *C,
+                                wmOperator *op,
+                                wmEvent * /*event*/,
+                                const char *title,
+                                const char *message,
+                                const char *confirm_text,
+                                const int icon,
+                                const char *text_ctxt,
+                                const bool translate)
+{
+  std::optional<StringRefNull> title_str = RNA_translate_ui_text(
+      title, text_ctxt, nullptr, nullptr, translate);
+  std::optional<StringRefNull> message_str = RNA_translate_ui_text(
+      message, text_ctxt, nullptr, nullptr, translate);
+  std::optional<StringRefNull> confirm_text_str = RNA_translate_ui_text(
+      confirm_text, text_ctxt, nullptr, nullptr, translate);
+  return WM_operator_confirm_ex(C,
+                                op,
+                                title_str ? title_str->c_str() : nullptr,
+                                message_str ? message_str->c_str() : nullptr,
+                                confirm_text_str ? confirm_text_str->c_str() : nullptr,
+                                ui::AlertIcon(icon));
+}
+
+static void rna_WM_try_activate_rna_button(blender::wmWindowManager * /*wm*/,
+                                           bContext *C,
+                                           ARegion *region,
+                                           PointerRNA *ptr,
+                                           const char *propname,
+                                           int state,
+                                           bool warp_cursor_at_button,
+                                           int index,
+                                           int **r_xy,
+                                           int *r_xy_total)
+{
+  PropertyRNA *prop = RNA_struct_find_property(ptr, propname);
+  if (!prop) {
+    RNA_warning_bare("WindowManager.try_activate_rna_button(): property not found: %s.%s",
+                     RNA_struct_identifier(ptr->type),
+                     propname);
+    return;
+  }
+  std::optional<int2> xy = ui::try_activate_rna_button(
+      C, region, ui::ActivationButtonState(state), ptr, prop, warp_cursor_at_button, index);
+
+  if (!xy) {
+    return;
+  }
+  *r_xy = MEM_new_array_uninitialized<int>(2, __func__);
+  (*r_xy)[0] = (*xy)[0];
+  (*r_xy)[1] = (*xy)[1];
+  *r_xy_total = 2;
+}
+
+static int rna_Operator_props_popup(bContext *C, wmOperator *op, wmEvent *event)
+{
+  return WM_operator_props_popup(C, op, event);
+}
+
+static int rna_Operator_props_dialog_popup(bContext *C,
+                                           wmOperator *op,
+                                           const int width,
+                                           const char *title,
+                                           const char *confirm_text,
+                                           const bool cancel_default,
+                                           const char *text_ctxt,
+                                           const bool translate)
+{
+  std::optional<StringRefNull> title_str = RNA_translate_ui_text(
+      title, text_ctxt, nullptr, nullptr, translate);
+  std::optional<StringRefNull> confirm_text_str = RNA_translate_ui_text(
+      confirm_text, text_ctxt, nullptr, nullptr, translate);
+  return WM_operator_props_dialog_popup(
+      C,
+      op,
+      width,
+      title_str ? std::make_optional<std::string>(*title_str) : std::nullopt,
+      confirm_text_str ? std::make_optional<std::string>(*confirm_text_str) : std::nullopt,
+      cancel_default);
+}
+
+static int16_t keymap_item_modifier_flag_from_args(
+    bool any, int shift, int ctrl, int alt, int oskey, int hyper)
+{
+  int16_t modifier = 0;
+  if (any) {
+    modifier = KM_ANY;
+  }
+  else {
+#  define MOD_VAR_ASSIGN_FLAG(mod_var, mod_flag) \
+    if (mod_var == KM_MOD_HELD) { \
+      modifier |= mod_flag; \
+    } \
+    else if (mod_var == KM_ANY) { \
+      modifier |= KMI_PARAMS_MOD_TO_ANY(mod_flag); \
+    } \
+    ((void)0)
+
+    MOD_VAR_ASSIGN_FLAG(shift, KM_SHIFT);
+    MOD_VAR_ASSIGN_FLAG(ctrl, KM_CTRL);
+    MOD_VAR_ASSIGN_FLAG(alt, KM_ALT);
+    MOD_VAR_ASSIGN_FLAG(oskey, KM_OSKEY);
+    MOD_VAR_ASSIGN_FLAG(hyper, KM_HYPER);
+
+#  undef MOD_VAR_ASSIGN_FLAG
+  }
+  return modifier;
+}
+
+static wmKeyMapItem *rna_KeyMap_item_new(wmKeyMap *km,
+                                         ReportList *reports,
+                                         const char *idname,
+                                         int type,
+                                         int value,
+                                         bool any,
+                                         int shift,
+                                         int ctrl,
+                                         int alt,
+                                         int oskey,
+                                         int hyper,
+                                         int keymodifier,
+                                         int direction,
+                                         bool repeat,
+                                         bool head)
+{
+  /* only on non-modal maps */
+  if (km->flag & KEYMAP_MODAL) {
+    BKE_report(reports, RPT_ERROR, "Not a non-modal keymap");
+    return nullptr;
+  }
+
+  // wmWindowManager *wm = CTX_wm_manager(C);
+  wmKeyMapItem *kmi = nullptr;
+  char idname_bl[OP_MAX_TYPENAME];
+
+  WM_operator_bl_idname(idname_bl, idname);
+
+  KeyMapItem_Params params{};
+  params.type = type;
+  params.value = value;
+  params.modifier = keymap_item_modifier_flag_from_args(any, shift, ctrl, alt, oskey, hyper);
+  params.keymodifier = keymodifier;
+  params.direction = direction;
+
+  /* create keymap item */
+  kmi = WM_keymap_add_item(km, idname_bl, &params);
+
+  if (!repeat) {
+    kmi->flag |= KMI_REPEAT_IGNORE;
+  }
+
+  /* #32437 allow scripts to define hotkeys that get added to start of keymap
+   *          so that they stand a chance against catch-all defines later on
+   */
+  if (head) {
+    BLI_remlink(&km->items, kmi);
+    BLI_addhead(&km->items, kmi);
+  }
+
+  return kmi;
+}
+
+static wmKeyMapItem *rna_KeyMap_item_new_from_item(wmKeyMap *km,
+                                                   ReportList *reports,
+                                                   wmKeyMapItem *kmi_src,
+                                                   bool head)
+{
+  // wmWindowManager *wm = CTX_wm_manager(C);
+
+  if ((km->flag & KEYMAP_MODAL) == (kmi_src->idname[0] != '\0')) {
+    BKE_report(reports, RPT_ERROR, "Cannot mix modal/non-modal items");
+    return nullptr;
+  }
+
+  /* create keymap item */
+  wmKeyMapItem *kmi = WM_keymap_add_item_copy(km, kmi_src);
+  if (head) {
+    BLI_remlink(&km->items, kmi);
+    BLI_addhead(&km->items, kmi);
+  }
+  return kmi;
+}
+
+static wmKeyMapItem *rna_KeyMap_item_new_modal(wmKeyMap *km,
+                                               ReportList *reports,
+                                               const char *propvalue_str,
+                                               int type,
+                                               int value,
+                                               bool any,
+                                               int shift,
+                                               int ctrl,
+                                               int alt,
+                                               int oskey,
+                                               int hyper,
+                                               int keymodifier,
+                                               int direction,
+                                               bool repeat)
+{
+  /* only modal maps */
+  if ((km->flag & KEYMAP_MODAL) == 0) {
+    BKE_report(reports, RPT_ERROR, "Not a modal keymap");
+    return nullptr;
+  }
+
+  wmKeyMapItem *kmi = nullptr;
+  int propvalue = 0;
+
+  KeyMapItem_Params params{};
+  params.type = type;
+  params.value = value;
+  params.modifier = keymap_item_modifier_flag_from_args(any, shift, ctrl, alt, oskey, hyper);
+  params.keymodifier = keymodifier;
+  params.direction = direction;
+
+  /* not initialized yet, do delayed lookup */
+  if (!km->modal_items) {
+    kmi = WM_modalkeymap_add_item_str(km, &params, propvalue_str);
+  }
+  else {
+    if (RNA_enum_value_from_id(WM_modalkeymap_items(km), propvalue_str, &propvalue) == 0) {
+      BKE_report(reports, RPT_WARNING, "Property value not in enumeration");
+    }
+    kmi = WM_modalkeymap_add_item(km, &params, propvalue);
+  }
+
+  if (!repeat) {
+    kmi->flag |= KMI_REPEAT_IGNORE;
+  }
+
+  return kmi;
+}
+
+static void rna_KeyMap_item_remove(wmKeyMap *km, ReportList *reports, PointerRNA *kmi_ptr)
+{
+  wmKeyMapItem *kmi = static_cast<wmKeyMapItem *>(kmi_ptr->data);
+
+  if (BLI_findindex(&km->items, kmi) == -1) [[unlikely]] {
+    BKE_reportf(
+        reports, RPT_ERROR, "KeyMapItem '%s' not found in KeyMap '%s'", kmi->idname, km->idname);
+    return;
+  }
+
+  WM_keymap_remove_item(km, kmi);
+  kmi_ptr->invalidate();
+}
+
+static PointerRNA rna_KeyMap_item_find_match(
+    ID *id, wmKeyMap *km_base, ReportList *reports, wmKeyMap *km_match, wmKeyMapItem *kmi_match)
+{
+  wmKeyMapItem *kmi_base = WM_keymap_item_find_match(km_base, km_match, kmi_match, reports);
+  if (kmi_base) {
+    return RNA_pointer_create_discrete(id, RNA_KeyMapItem, kmi_base);
+  }
+  return {};
+}
+
+static PointerRNA rna_KeyMap_item_find_from_operator(ID *id,
+                                                     wmKeyMap *km,
+                                                     const char *idname,
+                                                     PointerRNA *properties,
+                                                     int include_mask,
+                                                     int exclude_mask)
+{
+  char idname_bl[OP_MAX_TYPENAME];
+  WM_operator_bl_idname(idname_bl, idname);
+
+  wmKeyMapItem *kmi = WM_key_event_operator_from_keymap(
+      km, idname_bl, static_cast<IDProperty *>(properties->data), include_mask, exclude_mask);
+  PointerRNA kmi_ptr = RNA_pointer_create_discrete(id, RNA_KeyMapItem, kmi);
+  return kmi_ptr;
+}
+
+static PointerRNA rna_KeyMap_item_match_event(ID *id, wmKeyMap *km, bContext *C, wmEvent *event)
+{
+  wmKeyMapItem *kmi = WM_event_match_keymap_item(C, km, event);
+  PointerRNA kmi_ptr = RNA_pointer_create_discrete(id, RNA_KeyMapItem, kmi);
+  return kmi_ptr;
+}
+
+static wmKeyMap *rna_KeyMaps_new(wmKeyConfig *keyconf,
+                                 ReportList *reports,
+                                 const char *idname,
+                                 int spaceid,
+                                 int regionid,
+                                 bool modal,
+                                 bool tool)
+{
+  if (modal) {
+    /* Sanity check: Don't allow add-ons to override internal modal key-maps
+     * because this isn't supported, the restriction can be removed when
+     * add-ons can define modal key-maps.
+     * Currently this is only useful for add-ons to override built-in modal keymaps
+     * which is not the intended use for add-on keymaps. */
+    wmWindowManager *wm = G_MAIN->wm.first();
+    if (keyconf == wm->runtime->addonconf) {
+      BKE_reportf(reports, RPT_ERROR, "Modal key-maps not supported for add-on key-config");
+      return nullptr;
+    }
+  }
+
+  wmKeyMap *keymap;
+
+  if (modal == 0) {
+    keymap = WM_keymap_ensure(keyconf, idname, spaceid, regionid);
+  }
+  else {
+    keymap = WM_modalkeymap_ensure(keyconf, idname); /* items will be lazy init */
+  }
+
+  if (keymap && tool) {
+    keymap->flag |= KEYMAP_TOOL;
+  }
+
+  return keymap;
+}
+
+static wmKeyMap *rna_KeyMaps_find(wmKeyConfig *keyconf,
+                                  const char *idname,
+                                  int spaceid,
+                                  int regionid)
+{
+  return WM_keymap_list_find(&keyconf->keymaps, idname, spaceid, regionid);
+}
+
+static wmKeyMap *rna_KeyMaps_find_match(wmKeyConfig *keyconf, wmKeyMap *km_match)
+{
+  return WM_keymap_list_find(
+      &keyconf->keymaps, km_match->idname, km_match->spaceid, km_match->regionid);
+}
+
+static wmKeyMap *rna_KeyMaps_find_modal(wmKeyConfig * /*keyconf*/, const char *idname)
+{
+  wmOperatorType *ot = WM_operatortype_find(idname, false);
+
+  if (!ot) {
+    return nullptr;
+  }
+  return ot->modalkeymap;
+}
+
+static void rna_KeyMaps_remove(wmKeyConfig *keyconfig, ReportList *reports, PointerRNA *keymap_ptr)
+{
+  wmKeyMap *keymap = static_cast<wmKeyMap *>(keymap_ptr->data);
+
+  if (BLI_findindex(&keyconfig->keymaps, keymap) == -1) [[unlikely]] {
+    BKE_reportf(reports,
+                RPT_ERROR,
+                "KeyMap '%s' not found in KeyConfig '%s'",
+                keymap->idname,
+                keyconfig->idname);
+    return;
+  }
+
+  WM_keymap_remove(keyconfig, keymap);
+  keymap_ptr->invalidate();
+}
+
+static void rna_KeyMaps_clear(wmKeyConfig *keyconfig)
+{
+  WM_keyconfig_clear(keyconfig);
+}
+
+wmKeyConfig *rna_KeyConfig_new(wmWindowManager *wm, const char *idname)
+{
+  return WM_keyconfig_ensure(wm, idname, true);
+}
+
+static void rna_KeyConfig_remove(wmWindowManager *wm, ReportList *reports, PointerRNA *keyconf_ptr)
+{
+  wmKeyConfig *keyconf = static_cast<wmKeyConfig *>(keyconf_ptr->data);
+  if (BLI_findindex(&wm->runtime->keyconfigs, keyconf) == -1) [[unlikely]] {
+    BKE_reportf(reports, RPT_ERROR, "KeyConfig '%s' cannot be removed", keyconf->idname);
+    return;
+  }
+  WM_keyconfig_remove(wm, keyconf);
+  keyconf_ptr->invalidate();
+}
+
+static PointerRNA rna_KeyConfig_find_item_from_operator(wmWindowManager *wm,
+                                                        bContext *C,
+                                                        const char *idname,
+                                                        int opcontext,
+                                                        PointerRNA *properties,
+                                                        int include_mask,
+                                                        int exclude_mask,
+                                                        PointerRNA *km_ptr)
+{
+  char idname_bl[OP_MAX_TYPENAME];
+  WM_operator_bl_idname(idname_bl, idname);
+
+  wmKeyMap *km = nullptr;
+  wmKeyMapItem *kmi = WM_key_event_operator(C,
+                                            idname_bl,
+                                            wm::OpCallContext(opcontext),
+                                            static_cast<IDProperty *>(properties->data),
+                                            include_mask,
+                                            exclude_mask,
+                                            &km);
+  *km_ptr = RNA_pointer_create_discrete(&wm->id, RNA_KeyMap, km);
+  PointerRNA kmi_ptr = RNA_pointer_create_discrete(&wm->id, RNA_KeyMapItem, kmi);
+  return kmi_ptr;
+}
+
+static void rna_KeyConfig_update(wmWindowManager *wm, bool keep_properties)
+{
+  WM_keyconfig_update_ex(wm, keep_properties);
+}
+
+/** Check the context that popup is can be used. */
+static bool rna_popup_context_ok_or_report(bContext *C, ReportList *reports)
+{
+  if (CTX_wm_window(C) == nullptr) {
+    BKE_report(reports, RPT_ERROR, "context \"window\" is None");
+    return false;
+  }
+  return true;
+}
+
+/* popup menu wrapper */
+static PointerRNA rna_PopMenuBegin(bContext *C,
+                                   ReportList *reports,
+                                   const char *title,
+                                   const int icon)
+{
+  if (!rna_popup_context_ok_or_report(C, reports)) {
+    return {};
+  }
+
+  void *data = static_cast<void *>(ui::popup_menu_begin(C, title, icon));
+  PointerRNA ptr_result = RNA_pointer_create_discrete(nullptr, RNA_UIPopupMenu, data);
+  return ptr_result;
+}
+
+static void rna_PopMenuEnd(bContext *C, PointerRNA *handle)
+{
+  ui::popup_menu_end(C, static_cast<ui::PopupMenu *>(handle->data));
+}
+
+/* popover wrapper */
+static PointerRNA rna_PopoverBegin(bContext *C,
+                                   ReportList *reports,
+                                   const int ui_units_x,
+                                   const bool from_active_button,
+                                   const bool auto_keymap)
+{
+  if (!rna_popup_context_ok_or_report(C, reports)) {
+    return {};
+  }
+
+  void *data = static_cast<void *>(
+      ui::popover_begin(C, U.widget_unit * ui_units_x, from_active_button, auto_keymap));
+  PointerRNA ptr_result = RNA_pointer_create_discrete(nullptr, RNA_UIPopover, data);
+  return ptr_result;
+}
+
+static void rna_PopoverEnd(bContext *C, PointerRNA *handle, wmKeyMap *keymap)
+{
+  ui::popover_end(C, static_cast<ui::Popover *>(handle->data), keymap);
+}
+
+/* pie menu wrapper */
+static PointerRNA rna_PieMenuBegin(
+    bContext *C, ReportList *reports, const char *title, const int icon, PointerRNA *event)
+{
+  if (!rna_popup_context_ok_or_report(C, reports)) {
+    return {};
+  }
+
+  void *data = (void *)ui::pie_menu_begin(
+      C, title, icon, static_cast<const wmEvent *>(event->data));
+
+  PointerRNA ptr_result = RNA_pointer_create_discrete(nullptr, RNA_UIPieMenu, data);
+  return ptr_result;
+}
+
+static void rna_PieMenuEnd(bContext *C, PointerRNA *handle)
+{
+  ui::pie_menu_end(C, static_cast<ui::PieMenu *>(handle->data));
+}
+
+static void rna_WindowManager_print_undo_steps(wmWindowManager *wm)
+{
+  BKE_undosys_print(wm->runtime->undo_stack);
+}
+
+static void rna_WindowManager_tag_script_reload()
+{
+  WM_script_tag_reload();
+  WM_main_add_notifier(NC_WINDOW, nullptr);
+}
+
+static PointerRNA rna_WindoManager_operator_properties_last(const char *idname)
+{
+  wmOperatorType *ot = WM_operatortype_find(idname, true);
+
+  if (ot != nullptr) {
+    PointerRNA ptr;
+    WM_operator_last_properties_ensure(ot, &ptr);
+    return ptr;
+  }
+  return {};
+}
+
+static wmEvent *rna_Window_event_add_simulate(wmWindow *win,
+                                              ReportList *reports,
+                                              int type,
+                                              int value,
+                                              const char *unicode,
+                                              int x,
+                                              int y,
+                                              bool shift,
+                                              bool ctrl,
+                                              bool alt,
+                                              bool oskey,
+                                              bool hyper)
+{
+  if ((G.f & G_FLAG_EVENT_SIMULATE) == 0) {
+    BKE_report(reports, RPT_ERROR, "Not running with '--enable-event-simulate' enabled");
+    return nullptr;
+  }
+
+  if (!ELEM(value, KM_PRESS, KM_RELEASE, KM_NOTHING)) {
+    BKE_report(reports, RPT_ERROR, "Value: only 'PRESS/RELEASE/NOTHING' are supported");
+    return nullptr;
+  }
+  if (ISKEYBOARD(type) || ISMOUSE_BUTTON(type)) {
+    if (!ELEM(value, KM_PRESS, KM_RELEASE)) {
+      BKE_report(reports, RPT_ERROR, "Value: must be 'PRESS/RELEASE' for keyboard/buttons");
+      return nullptr;
+    }
+  }
+  if (ISMOUSE_MOTION(type)) {
+    if (value != KM_NOTHING) {
+      BKE_report(reports, RPT_ERROR, "Value: must be 'NOTHING' for motion");
+      return nullptr;
+    }
+  }
+  if (unicode != nullptr) {
+    if (value != KM_PRESS) {
+      BKE_report(reports, RPT_ERROR, "Value: must be 'PRESS' when unicode is set");
+      return nullptr;
+    }
+  }
+  /* TODO: validate NDOF. */
+
+  if (unicode != nullptr) {
+    const int len = unicode[0] ? BLI_str_utf8_size_or_error(unicode) : -1;
+    if (len == -1 || unicode[len] != '\0') {
+      BKE_report(reports, RPT_ERROR, "Only a single character supported");
+      return nullptr;
+    }
+  }
+
+  wmEvent e = *win->runtime->eventstate;
+  e.type = wmEventType(type);
+  e.val = value;
+  e.flag = eWM_EventFlag(0);
+  e.xy[0] = x;
+  e.xy[1] = y;
+
+  e.modifier = wmEventModifierFlag(0);
+  if (shift) {
+    e.modifier |= KM_SHIFT;
+  }
+  if (ctrl) {
+    e.modifier |= KM_CTRL;
+  }
+  if (alt) {
+    e.modifier |= KM_ALT;
+  }
+  if (oskey) {
+    e.modifier |= KM_OSKEY;
+  }
+  if (hyper) {
+    e.modifier |= KM_HYPER;
+  }
+
+  int len;
+  if (unicode && (len = BLI_str_utf8_size_or_error(unicode)) > 0) {
+    memcpy(e.utf8_buf, unicode, len);
+  }
+  else {
+    e.utf8_buf[0] = '\0';
+  }
+
+  /* Until we expose setting tablet values here. */
+  WM_event_tablet_data_default_set(&e.tablet);
+
+  return WM_event_add_simulate(win, &e);
+}
+
+static Scene *rna_Window_find_playing_scene(wmWindow *win, const bool scrub)
+{
+  return ED_screen_find_playing_scene(WM_window_get_active_screen(win), scrub);
+}
+
+static wmWindow *rna_Windows_find_playing(wmWindowManager *wm, const bool scrub)
+{
+  wmWindow *win = ED_window_animation_playing_no_scrub(wm);
+  if (!win) {
+    return nullptr;
+  }
+  if (scrub) {
+    bScreen *screen = WM_window_get_active_screen(win);
+    if (screen->scrubbing) {
+      return win;
+    }
+    return nullptr;
+  }
+  return win;
+}
+
+using RemoteLibraryLoadingStatus = asset_system::RemoteLibraryLoadingStatus;
+
+static void rna_asset_library_status_begin_loading(const char *library_url, float timeout)
+{
+  RemoteLibraryLoadingStatus::begin_loading(library_url, timeout);
+}
+
+static void rna_asset_library_status_ping_still_loading(const char *library_url)
+{
+  RemoteLibraryLoadingStatus::ping_still_loading(library_url);
+}
+
+static void rna_asset_library_status_ping_metafiles_in_place(const char *library_url)
+{
+  RemoteLibraryLoadingStatus::ping_metafiles_in_place(library_url);
+}
+
+static void rna_asset_library_status_ping_loaded_new_pages(const char *library_url)
+{
+  RemoteLibraryLoadingStatus::ping_new_pages(library_url);
+}
+
+static void rna_asset_library_status_ping_loaded_new_preview(bContext *C,
+                                                             const char *preview_full_path)
+{
+  RemoteLibraryLoadingStatus::ping_new_preview(*C, preview_full_path);
+}
+
+static void rna_asset_library_status_ping_asset_file_progress(const char *absolute_file_url,
+                                                              const int size_written_high,
+                                                              const int size_written_low)
+{
+  /* This splitting & merging of the size-in-bytes into 32-bit integers is just a temporary
+   * workaround for RNA's limitation on ints. Once that's been lifted, and the size in bytes can be
+   * passed directly as 64-bit int, this function should be updated for that. */
+  const int64_t size_in_bytes = (size_written_high << 31) + size_written_low;
+  RemoteLibraryLoadingStatus::ping_asset_file_progress(absolute_file_url, size_in_bytes);
+}
+
+static void rna_asset_library_status_ping_asset_file_succeeded(bContext *C,
+                                                               const char *library_url,
+                                                               const char *absolute_file_url,
+                                                               const char *local_file_abspath)
+{
+  RemoteLibraryLoadingStatus::ping_asset_file_download_succeeded(
+      *C, library_url, absolute_file_url, local_file_abspath);
+}
+
+static void rna_asset_library_status_ping_asset_file_failed(bContext *C,
+                                                            const char *library_url,
+                                                            const char *absolute_file_url,
+                                                            const char *local_file_abspath)
+{
+  RemoteLibraryLoadingStatus::ping_asset_file_download_failed(
+      *C, library_url, absolute_file_url, local_file_abspath);
+}
+
+static void rna_asset_library_status_ping_finished_download_queue(bContext *C)
+{
+  RemoteLibraryLoadingStatus::ping_download_queue_done(*C);
+}
+
+static void rna_asset_library_status_finished_loading(const char *library_url)
+{
+  RemoteLibraryLoadingStatus::set_finished(library_url);
+}
+
+static void rna_asset_library_status_failed_loading(const char *library_url, const char *message)
+{
+  RemoteLibraryLoadingStatus::set_failure(
+      library_url,
+      message && message[0] ? std::optional<blender::StringRefNull>{message} : std::nullopt);
+}
+
+static void rna_register_node_group_operators(bContext *C)
+{
+  ed::geometry::register_node_group_operators(*C);
+}
+
+}  // namespace blender
+
+#else
+
+namespace blender {
+
+#  define WM_GEN_INVOKE_EVENT (1 << 0)
+#  define WM_GEN_INVOKE_SIZE (1 << 1)
+#  define WM_GEN_INVOKE_RETURN (1 << 2)
+
+static void rna_generic_op_invoke(rna::FunctionBuilder func, int flag)
+{
+  func.use_context().no_self();
+  func.add_pointer("operator")
+      .struct_type("Operator")
+      .label("")
+      .description("Operator to call")
+      .required();
+
+  if (flag & WM_GEN_INVOKE_EVENT) {
+    func.add_pointer("event").struct_type("Event").label("").description("Event").required();
+  }
+
+  if (flag & WM_GEN_INVOKE_SIZE) {
+    func.add_int("width")
+        .label("")
+        .description("Width of the popup")
+        .default_value(300)
+        .range(0, INT_MAX);
+  }
+
+  if (flag & WM_GEN_INVOKE_RETURN) {
+    func.add_enum_flag("result")
+        .label("result")
+        .items(rna_enum_operator_return_items)
+        .default_value(OPERATOR_FINISHED)
+        .function_return();
+  }
+}
+
+void RNA_api_window(rna::StructBuilder srna)
+{
+  rna::FunctionBuilder func = srna.add_function("cursor_warp", "WM_cursor_warp");
+  func.add_int("x").label("").range(INT_MIN, INT_MAX).required();
+  func.add_int("y").label("").range(INT_MIN, INT_MAX).required();
+  func.description("Set the cursor position");
+
+  func = srna.add_function("cursor_set", "WM_cursor_set");
+  func.add_enum("cursor").items(rna_enum_window_cursor_items).required();
+  func.description("Set the cursor");
+
+  func = srna.add_function("cursor_modal_set", "WM_cursor_modal_set");
+  func.add_enum("cursor").items(rna_enum_window_cursor_items).required();
+  func.description("Set the cursor, so the previous cursor can be restored");
+
+  func = srna.add_function("cursor_modal_restore", "WM_cursor_modal_restore");
+  func.description("Restore the previous cursor after calling ``cursor_modal_set``");
+
+  /* Arguments match 'rna_KeyMap_item_new'. */
+  func = srna.add_function("event_simulate", "rna_Window_event_add_simulate");
+  func.use_reports();
+  func.add_enum("type").label("Type").items(rna_enum_event_type_items).required();
+  func.add_enum("value").label("Value").items(rna_enum_event_value_items).required();
+  func.add_string("unicode").label("").never_null(false);
+
+  func.add_int("x").label("").range(INT_MIN, INT_MAX);
+  func.add_int("y").label("").range(INT_MIN, INT_MAX);
+
+  func.add_bool("shift").label("Shift");
+  func.add_bool("ctrl").label("Ctrl");
+  func.add_bool("alt").label("Alt");
+  func.add_bool("oskey").label("OS Key");
+  func.add_bool("hyper").label("Hyper");
+  func.add_pointer("event")
+      .struct_type("Event")
+      .label("Item")
+      .description("Added key map item")
+      .never_null()
+      .function_return();
+
+  func = srna.add_function("find_playing_scene", "rna_Window_find_playing_scene");
+  func.add_bool("scrub")
+      .label("Scrubbing")
+      .description("Check if time in the scene is being scrubbed");
+  func.add_pointer("scene")
+      .struct_type("Scene")
+      .label("Scene")
+      .description("Scene that is currently playing")
+      .function_return();
+}
+
+void RNA_api_windows(rna::StructBuilder srna)
+{
+  rna::FunctionBuilder func = srna.add_function("find_playing", "rna_Windows_find_playing");
+  func.add_bool("scrub")
+      .label("Scrubbing")
+      .description("Check if time in the window is being scrubbed");
+  func.add_pointer("window")
+      .struct_type("Window")
+      .label("Window")
+      .description("Window that is currently playing")
+      .function_return();
+}
+
+const EnumPropertyItem rna_operator_popup_icon_items[] = {
+    {int(ui::AlertIcon::None), "NONE", 0, "None", ""},
+    {int(ui::AlertIcon::Warning), "WARNING", 0, "Warning", ""},
+    {int(ui::AlertIcon::Question), "QUESTION", 0, "Question", ""},
+    {int(ui::AlertIcon::Error), "ERROR", 0, "Error", ""},
+    {int(ui::AlertIcon::Info), "INFO", 0, "Info", ""},
+};
+
+const EnumPropertyItem rna_button_activation[] = {
+    {int(ui::ActivationButtonState::Highlight), "HIGHLIGHT", 0, "HIGHLIGHT", ""},
+    {int(ui::ActivationButtonState::WaitKeyEvent), "WAIT_KEY_EVENT", 0, "WAIT_KEY_EVENT", ""},
+    {int(ui::ActivationButtonState::NumEditing), "NUM_EDITING", 0, "NUM_EDITING", ""},
+    {int(ui::ActivationButtonState::TextEditing), "TEXT_EDITING", 0, "TEXT_EDITING", ""},
+};
+
+void RNA_api_wm(rna::StructBuilder srna)
+{
+  rna::FunctionBuilder func = srna.add_function("fileselect_add", "WM_event_add_fileselect");
+  func
+      /* Note that a full description is located at:
+       * `doc/python_api/examples/bpy.types.WindowManager.fileselect_add.py`. */
+      .description("Opens a file selector with an operator.");
+  rna_generic_op_invoke(func, 0);
+
+  func = srna.add_function("modal_handler_add", "rna_event_modal_handler_add");
+  func.description(
+          "Add a modal handler to the window manager, for the given modal operator "
+          "(called by invoke() with self, just before returning {'RUNNING_MODAL'})")
+      .use_context()
+      .use_reports()
+      .no_self();
+  func.add_pointer("operator")
+      .struct_type("Operator")
+      .label("")
+      .description("Operator to call")
+      .required();
+  func.add_bool("handle")
+      .label("")
+      .description("Whether adding the handler was successful")
+      .default_value(true)
+      .function_return();
+
+  func = srna.add_function("event_timer_add", "rna_event_timer_add");
+  func.description("Add a timer to the given window, to generate periodic 'TIMER' events");
+  func.add_float("time_step")
+      .required()
+      .range(0.0, FLT_MAX)
+      .label("Time Step")
+      .description("Interval in seconds between timer events");
+  func.add_pointer("window").struct_type("Window").label("").description(
+      "Window to attach the timer to, or None");
+  func.add_pointer("result").struct_type("Timer").label("").never_null().function_return();
+
+  func = srna.add_function("event_timer_remove", "rna_event_timer_remove");
+  func.add_pointer("timer").struct_type("Timer").label("").never_null().required();
+
+  func = srna.add_function("gizmo_group_type_ensure", "rna_gizmo_group_type_ensure");
+  func.description("Activate an existing widget group (when the persistent option isn't set)")
+      .use_reports()
+      .no_self();
+  func.add_string("identifier").label("").description("Gizmo group type name").required();
+
+  func = srna.add_function("gizmo_group_type_unlink_delayed",
+                           "rna_gizmo_group_type_unlink_delayed");
+  func.description("Unlink a widget group (when the persistent option is set)")
+      .use_reports()
+      .no_self();
+  func.add_string("identifier").label("").description("Gizmo group type name").required();
+
+  /* Progress bar interface */
+  func = srna.add_function("progress_begin", "rna_progress_begin");
+  func.description("Start progress report");
+  func.add_float("min").label("min").description("any value in range [0,9999]").required();
+  func.add_float("max").required().label("max").description("any value in range [min+1,9998]");
+
+  func = srna.add_function("progress_update", "rna_progress_update");
+  func.description("Update the progress feedback");
+  func.add_float("value").required().label("value").description(
+      "Any value between min and max as set in progress_begin()");
+
+  func = srna.add_function("progress_end", "rna_progress_end");
+  func.description("Terminate progress report");
+
+  /* invoke functions, for use with python */
+  func = srna.add_function("invoke_props_popup", "rna_Operator_props_popup");
+  func.description(
+      "Operator popup invoke "
+      "(show operator properties and execute it automatically on changes)");
+  rna_generic_op_invoke(func, WM_GEN_INVOKE_EVENT | WM_GEN_INVOKE_RETURN);
+
+  /* invoked dialog opens popup with OK button, does not auto-exec operator. */
+  func = srna.add_function("invoke_props_dialog", "rna_Operator_props_dialog_popup");
+  func.description(
+      "Operator dialog (non-autoexec popup) invoke "
+      "(show operator properties and only execute it on click on OK button)");
+  rna_generic_op_invoke(func, WM_GEN_INVOKE_SIZE | WM_GEN_INVOKE_RETURN);
+
+  func.add_string("title").label("Title").description(
+      "Optional text to show as title of the popup");
+  func.add_string("confirm_text")
+      .label("Confirm Text")
+      .description("Optional text to show instead to the default \"OK\" confirmation button text");
+  func.add_bool("cancel_default");
+  api_ui_item_common_translation(func);
+
+  /* invoke enum */
+  func = srna.add_function("invoke_search_popup", "rna_Operator_enum_search_invoke");
+  func.description(
+      "Operator search popup invoke which "
+      "searches values of the operator's :class:`bpy.types.Operator.bl_property` "
+      "(which must be an EnumProperty), executing it on confirmation");
+  rna_generic_op_invoke(func, 0);
+
+  /* invoke functions, for use with python */
+  func = srna.add_function("invoke_popup", "rna_Operator_ui_popup");
+  func.description(
+      "Operator popup invoke "
+      "(only shows operator's properties, without executing it)");
+  rna_generic_op_invoke(func, WM_GEN_INVOKE_SIZE | WM_GEN_INVOKE_RETURN);
+  func.add_bool("auto_keymap")
+      .label("Auto Keymap")
+      .description("Assign accelerator keys to buttons, shown as underlined characters");
+
+  func = srna.add_function("invoke_confirm", "rna_Operator_confirm");
+  func.description(
+      "Operator confirmation popup "
+      "(only to let user confirm the execution, no operator properties shown)");
+  rna_generic_op_invoke(func, WM_GEN_INVOKE_EVENT | WM_GEN_INVOKE_RETURN);
+
+  func.add_string("title").label("Title").description(
+      "Optional text to show as title of the popup");
+
+  func.add_string("message").label("Message").description("Optional first line of content text");
+
+  func.add_string("confirm_text")
+      .label("Confirm Text")
+      .description("Optional text to show instead to the default \"OK\" confirmation button text");
+
+  func.add_enum("icon")
+      .items(rna_operator_popup_icon_items)
+      .default_value(int(ui::AlertIcon::None))
+      .label("Icon")
+      .description("Optional icon displayed in the dialog");
+
+  api_ui_item_common_translation(func);
+
+  func = srna.add_function("try_activate_rna_button", "rna_WM_try_activate_rna_button");
+  func.description(
+          "Attempt to activate an button referencing an RNA property. If any other button in the "
+          "screen is active, it will be deactivated")
+      .use_context();
+  func.add_pointer("region").struct_type("Region").label("").never_null().required();
+  func.add_pointer("data").struct_type("AnyType").label("").never_null().required().rna_pointer();
+  func.add_string("property").label("").description("Identifier of property in data").required();
+  func.add_enum("state")
+      .label("State")
+      .description(
+          "Activation state for button. Some states are specific to certain button types; when an "
+          "incompatible state is provided, the button will be activated with the 'HIGHLIGHT' "
+          "state.")
+      .items(rna_button_activation)
+      .required();
+  func.add_bool("warp_cursor_at_button").default_value(true);
+  func.add_int("index")
+      .label("Index")
+      .description(
+          "RNA index of the button when a single member of the referenced RNA property is "
+          "accessed")
+      .default_value(0);
+  func.add_int_array("xy", 2)
+      .label("xy")
+      .description(
+          "The center point of the button in window coordinates when successfully activated")
+      .dynamic()
+      .output();
+
+  /* wrap popup_menu_begin */
+  func = srna.add_function("popmenu_begin__internal", "rna_PopMenuBegin");
+  func.use_context().use_reports().no_self();
+  func.add_string("title").label("").required();
+  func.add_enum("icon").items(rna_enum_icon_items);
+  /* return */
+  func.add_pointer("menu")
+      .struct_type("UIPopupMenu")
+      .label("")
+      .never_null()
+      .rna_pointer()
+      .function_return();
+
+  /* wrap popup_menu_end */
+  func = srna.add_function("popmenu_end__internal", "rna_PopMenuEnd");
+  func.use_context().no_self();
+  func.add_pointer("menu")
+      .struct_type("UIPopupMenu")
+      .label("")
+      .never_null()
+      .required()
+      .rna_pointer();
+
+  /* wrap popover_begin */
+  func = srna.add_function("popover_begin__internal", "rna_PopoverBegin");
+  func.use_context().use_reports().no_self();
+  func.add_int("ui_units_x", PROP_UNSIGNED);
+  /* return */
+  func.add_pointer("menu")
+      .struct_type("UIPopover")
+      .label("")
+      .never_null()
+      .rna_pointer()
+      .function_return();
+  func.add_bool("from_active_button")
+      .label("Use Button")
+      .description("Use the active button for positioning");
+  func.add_bool("auto_keymap")
+      .label("Auto Keymap")
+      .description("Assign accelerator keys to buttons, shown as underlined characters");
+
+  /* wrap popover_end */
+  func = srna.add_function("popover_end__internal", "rna_PopoverEnd");
+  func.use_context().no_self();
+  func.add_pointer("menu")
+      .struct_type("UIPopover")
+      .label("")
+      .never_null()
+      .required()
+      .rna_pointer();
+  func.add_pointer("keymap").struct_type("KeyMap").label("Key Map").description("Active key map");
+
+  /* wrap ui::PieMenuBegin */
+  func = srna.add_function("piemenu_begin__internal", "rna_PieMenuBegin");
+  func.use_context().use_reports().no_self();
+  func.add_string("title").label("").required();
+  func.add_enum("icon").items(rna_enum_icon_items);
+  func.add_pointer("event").struct_type("Event").label("").never_null().rna_pointer();
+  /* return */
+  func.add_pointer("menu_pie")
+      .struct_type("UIPieMenu")
+      .label("")
+      .never_null()
+      .rna_pointer()
+      .function_return();
+
+  /* wrap ui::PieMenuEnd */
+  func = srna.add_function("piemenu_end__internal", "rna_PieMenuEnd");
+  func.use_context().no_self();
+  func.add_pointer("menu")
+      .struct_type("UIPieMenu")
+      .label("")
+      .never_null()
+      .required()
+      .rna_pointer();
+
+  /* access last operator options (optionally create). */
+  func = srna.add_function("operator_properties_last",
+                           "rna_WindoManager_operator_properties_last");
+  func.no_self();
+  func.add_string("operator").label("").required();
+  /* return */
+  func.add_pointer("result")
+      .struct_type("OperatorProperties")
+      .label("")
+      .never_null()
+      .rna_pointer()
+      .function_return();
+
+  srna.add_function("print_undo_steps", "rna_WindowManager_print_undo_steps");
+
+  /* Used by (#SCRIPT_OT_reload). */
+  func = srna.add_function("tag_script_reload", "rna_WindowManager_tag_script_reload");
+  func.description("Tag for refreshing the interface after scripts have been reloaded").no_self();
+
+  srna.add_bool("is_interface_locked")
+      .sdna("runtime->is_interface_locked")
+      .label("Is Interface Locked")
+      .description(
+          "If true, the interface is currently locked by a running job and data should not be "
+          "modified from application timers. Otherwise, the running job might conflict with the "
+          "handler causing unexpected results or even crashes.")
+      .editable(false);
+}
+
+void RNA_api_operator(rna::StructBuilder srna)
+{
+  /* utility, not for registering */
+  rna::FunctionBuilder func = srna.add_function("report", "rna_Operator_report");
+  func.add_enum_flag("type").label("Type").items(rna_enum_wm_report_items).required();
+  func.add_string("message").label("Report Message").required();
+
+  /* utility, not for registering */
+  func = srna.add_function("is_repeat", "rna_Operator_is_repeat");
+  func.use_context();
+  /* return */
+  func.add_bool("result").label("result").function_return();
+
+  /* Registration */
+
+  /* poll */
+  func = srna.add_function("poll");
+  func.description("Test if the operator can be called or not").no_self().registerable_optional();
+  func.add_bool("visible").label("").function_return();
+  func.add_pointer("context").struct_type("Context").label("").never_null().required();
+
+  /* exec */
+  func = srna.add_function("execute");
+  func.description("Execute the operator").registerable_optional().allow_write();
+  func.add_pointer("context").struct_type("Context").label("").never_null().required();
+
+  /* better name? */
+  func.add_enum_flag("result")
+      .label("result")
+      .items(rna_enum_operator_return_items)
+      .default_value(OPERATOR_FINISHED)
+      .function_return();
+
+  /* check */
+  func = srna.add_function("check");
+  func.description("Check the operator settings, return True to signal a change to redraw")
+      .registerable_optional()
+      .allow_write();
+  func.add_pointer("context").struct_type("Context").label("").never_null().required();
+
+  func.add_bool("result")
+      .label("result") /* better name? */
+      .function_return();
+
+  /* invoke */
+  func = srna.add_function("invoke");
+  func.description("Invoke the operator").registerable_optional().allow_write();
+  func.add_pointer("context").struct_type("Context").label("").never_null().required();
+  func.add_pointer("event").struct_type("Event").label("").never_null().required();
+
+  /* better name? */
+  func.add_enum_flag("result")
+      .label("result")
+      .items(rna_enum_operator_return_items)
+      .default_value(OPERATOR_FINISHED)
+      .function_return();
+
+  func = srna.add_function("modal");
+  func
+      /* same as invoke */
+      .description("Modal operator function")
+      .registerable_optional()
+      .allow_write();
+  func.add_pointer("context").struct_type("Context").label("").never_null().required();
+  func.add_pointer("event").struct_type("Event").label("").never_null().required();
+
+  /* better name? */
+  func.add_enum_flag("result")
+      .label("result")
+      .items(rna_enum_operator_return_items)
+      .default_value(OPERATOR_FINISHED)
+      .function_return();
+
+  /* draw */
+  func = srna.add_function("draw");
+  func.description("Draw function for the operator").registerable_optional();
+  func.add_pointer("context").struct_type("Context").label("").never_null().required();
+
+  /* cancel */
+  func = srna.add_function("cancel");
+  func.description("Called when the operator is canceled").registerable_optional().allow_write();
+  func.add_pointer("context").struct_type("Context").label("").never_null().required();
+
+  /* description */
+  func = srna.add_function("description");
+  func.description("Compute a description string that depends on parameters")
+      .no_self()
+      .registerable_optional();
+  func.add_string("result").label("result").buffer(4096).never_null(false).function_output();
+  func.add_pointer("context").struct_type("Context").label("").never_null().required();
+  func.add_pointer("properties")
+      .struct_type("OperatorProperties")
+      .label("")
+      .never_null()
+      .required()
+      .rna_pointer();
+}
+
+void RNA_api_macro(rna::StructBuilder srna)
+{
+  /* utility, not for registering */
+  rna::FunctionBuilder func = srna.add_function("report", "rna_Operator_report");
+  func.add_enum_flag("type").label("Type").items(rna_enum_wm_report_items).required();
+  func.add_string("message").label("Report Message").required();
+
+  /* Registration */
+
+  /* poll */
+  func = srna.add_function("poll");
+  func.description("Test if the operator can be called or not").no_self().registerable_optional();
+  func.add_bool("visible").label("").function_return();
+  func.add_pointer("context").struct_type("Context").label("").never_null().required();
+
+  /* draw */
+  func = srna.add_function("draw");
+  func.description("Draw function for the operator").registerable_optional();
+  func.add_pointer("context").struct_type("Context").label("").never_null().required();
+}
+
+void RNA_api_keyconfig(StructRNA * /*srna*/)
+{
+  // FunctionRNA *func;
+  // PropertyRNA *parm;
+}
+
+void RNA_api_keymap(rna::StructBuilder srna)
+{
+  rna::FunctionBuilder func = srna.add_function("active", "rna_keymap_active");
+  func.use_context();
+  func.add_pointer("keymap")
+      .struct_type("KeyMap")
+      .label("Key Map")
+      .description("Active key map")
+      .never_null()
+      .function_return();
+
+  func = srna.add_function("restore_to_default", "rna_keymap_restore_to_default");
+  func.use_context();
+
+  func = srna.add_function("restore_item_to_default", "rna_keymap_restore_item_to_default");
+  func.use_context();
+  func.add_pointer("item").struct_type("KeyMapItem").label("Item").never_null().required();
+}
+
+void RNA_api_keymapitem(rna::StructBuilder srna)
+{
+  rna::FunctionBuilder func = srna.add_function("compare", "rna_KeyMapItem_compare");
+  func.add_pointer("item").struct_type("KeyMapItem").label("Item").required();
+  func.add_bool("result").label("Comparison result").function_return();
+
+  func = srna.add_function("to_string", "rna_KeyMapItem_to_string");
+  func.add_bool("compact").label("Compact");
+  func.add_string("result").label("result").buffer(UI_MAX_SHORTCUT_STR).function_output();
+}
+
+void RNA_api_keymapitems(rna::StructBuilder srna)
+{
+  rna::FunctionBuilder func = srna.add_function("new", "rna_KeyMap_item_new");
+  func.use_reports();
+  func.add_string("idname").label("Operator Identifier").required();
+  func.add_enum("type").label("Type").items(rna_enum_event_type_items).required();
+  func.add_enum("value").label("Value").items(rna_enum_event_value_items).required();
+  func.add_bool("any").label("Any");
+  func.add_int("shift").label("Shift").default_value(KM_NOTHING).range(KM_ANY, KM_MOD_HELD);
+  func.add_int("ctrl").label("Ctrl").default_value(KM_NOTHING).range(KM_ANY, KM_MOD_HELD);
+  func.add_int("alt").label("Alt").default_value(KM_NOTHING).range(KM_ANY, KM_MOD_HELD);
+  func.add_int("oskey").label("OS Key").default_value(KM_NOTHING).range(KM_ANY, KM_MOD_HELD);
+  func.add_int("hyper").label("Hyper").default_value(KM_NOTHING).range(KM_ANY, KM_MOD_HELD);
+  func.add_enum("key_modifier").label("Key Modifier").items(rna_enum_event_type_items);
+  func.add_enum("direction")
+      .label("Direction")
+      .items(rna_enum_event_direction_items)
+      .default_value(KM_ANY);
+  func.add_bool("repeat").label("Repeat").description("When set, accept key-repeat events");
+  func.add_bool("head").label("At Head").description(
+      "Force item to be added at start (not end) of key map so that "
+      "it doesn't get blocked by an existing key map item");
+  func.add_pointer("item")
+      .struct_type("KeyMapItem")
+      .label("Item")
+      .description("Added key map item")
+      .never_null()
+      .function_return();
+
+  func = srna.add_function("new_modal", "rna_KeyMap_item_new_modal");
+  func.use_reports();
+  func.add_string("propvalue").label("Property Value").required();
+  func.add_enum("type").label("Type").items(rna_enum_event_type_items).required();
+  func.add_enum("value").label("Value").items(rna_enum_event_value_items).required();
+  func.add_bool("any").label("Any");
+  func.add_int("shift").label("Shift").default_value(KM_NOTHING).range(KM_ANY, KM_MOD_HELD);
+  func.add_int("ctrl").label("Ctrl").default_value(KM_NOTHING).range(KM_ANY, KM_MOD_HELD);
+  func.add_int("alt").label("Alt").default_value(KM_NOTHING).range(KM_ANY, KM_MOD_HELD);
+  func.add_int("oskey").label("OS Key").default_value(KM_NOTHING).range(KM_ANY, KM_MOD_HELD);
+  func.add_int("hyper").label("Hyper").default_value(KM_NOTHING).range(KM_ANY, KM_MOD_HELD);
+  func.add_enum("key_modifier").label("Key Modifier").items(rna_enum_event_type_items);
+  func.add_enum("direction")
+      .label("Direction")
+      .items(rna_enum_event_direction_items)
+      .default_value(KM_ANY);
+  func.add_bool("repeat").label("Repeat").description("When set, accept key-repeat events");
+  func.add_pointer("item")
+      .struct_type("KeyMapItem")
+      .label("Item")
+      .description("Added key map item")
+      .never_null()
+      .function_return();
+
+  func = srna.add_function("new_from_item", "rna_KeyMap_item_new_from_item");
+  func.use_reports();
+  func.add_pointer("item")
+      .struct_type("KeyMapItem")
+      .label("Item")
+      .description("Item to use as a reference")
+      .never_null()
+      .required();
+  func.add_bool("head").label("At Head");
+  func.add_pointer("result")
+      .struct_type("KeyMapItem")
+      .label("Item")
+      .description("Added key map item")
+      .never_null()
+      .function_return();
+
+  func = srna.add_function("remove", "rna_KeyMap_item_remove");
+  func.use_reports();
+  func.add_pointer("item")
+      .struct_type("KeyMapItem")
+      .label("Item")
+      .never_null()
+      .required()
+      .rna_pointer_ref();
+
+  func = srna.add_function("from_id", "WM_keymap_item_find_id");
+  func.add_int("id").required().label("id").description("ID of the item");
+  func.add_pointer("item").struct_type("KeyMapItem").label("Item").function_return();
+
+  /* Keymap introspection
+   * Args follow: KeyConfigs.find_item_from_operator */
+  func = srna.add_function("find_from_operator", "rna_KeyMap_item_find_from_operator");
+  func.use_self_id();
+  func.add_string("idname").label("Operator Identifier").required();
+  func.add_pointer("properties").struct_type("OperatorProperties").label("").rna_pointer();
+  func.add_enum_flag("include")
+      .label("Include")
+      .items(rna_enum_event_type_mask_items)
+      .default_value(EVT_TYPE_MASK_ALL);
+  func.add_enum_flag("exclude").label("Exclude").items(rna_enum_event_type_mask_items);
+  func.add_pointer("item").struct_type("KeyMapItem").label("").rna_pointer().function_return();
+
+  func = srna.add_function("find_match", "rna_KeyMap_item_find_match");
+  func.use_self_id().use_reports();
+  func.add_pointer("keymap")
+      .struct_type("KeyMap")
+      .label("")
+      .description("The matching keymap")
+      .required();
+  func.add_pointer("item")
+      .struct_type("KeyMapItem")
+      .label("")
+      .description("The matching keymap item")
+      .required();
+  func.add_pointer("result")
+      .struct_type("KeyMapItem")
+      .label("")
+      .description(
+          "The keymap item from this keymap which matches the keymap item from the "
+          "arguments passed in")
+      .rna_pointer()
+      .function_return();
+
+  func = srna.add_function("match_event", "rna_KeyMap_item_match_event");
+  func.use_self_id().use_context();
+  func.add_pointer("event")
+      .struct_type("Event")
+      .label("")
+      .description("Event to match against")
+      .required();
+  func.add_pointer("item").struct_type("KeyMapItem").label("").rna_pointer().function_return();
+}
+
+void RNA_api_keymaps(rna::StructBuilder srna)
+{
+  rna::FunctionBuilder func = srna.add_function("new", "rna_KeyMaps_new");
+  func.use_reports().description(
+      "Ensure the keymap exists. This will return the one with the given name/space "
+      "type/region "
+      "type, or create a new one if it does not exist yet.");
+
+  func.add_string("name").label("Name").required();
+  func.add_enum("space_type")
+      .label("Space Type")
+      .items(rna_enum_space_type_items)
+      .default_value(SPACE_EMPTY);
+  func.add_enum("region_type")
+      .label("Region Type")
+      .items(rna_enum_region_type_items)
+      .default_value(RGN_TYPE_WINDOW);
+  func.add_bool("modal").label("Modal").description(
+      "Keymap for modal operators. "
+      "Modal keymaps are not supported for :class:`KeyConfigs.addons`.");
+  func.add_bool("tool").label("Tool").description("Keymap for active tools");
+  func.add_pointer("keymap")
+      .struct_type("KeyMap")
+      .label("Key Map")
+      .description("Added key map")
+      .never_null()
+      .function_return();
+
+  func = srna.add_function("remove", "rna_KeyMaps_remove");
+  func.use_reports();
+  func.add_pointer("keymap")
+      .struct_type("KeyMap")
+      .label("Key Map")
+      .description("Removed key map")
+      .never_null()
+      .required()
+      .rna_pointer_ref();
+
+  func = srna.add_function("clear", "rna_KeyMaps_clear");
+  func.description("Remove all keymaps.");
+
+  func = srna.add_function("find", "rna_KeyMaps_find");
+  func.add_string("name").label("Name").required();
+  func.add_enum("space_type")
+      .label("Space Type")
+      .items(rna_enum_space_type_items)
+      .default_value(SPACE_EMPTY);
+  func.add_enum("region_type")
+      .label("Region Type")
+      .items(rna_enum_region_type_items)
+      .default_value(RGN_TYPE_WINDOW);
+  func.add_pointer("keymap")
+      .struct_type("KeyMap")
+      .label("Key Map")
+      .description("Corresponding key map")
+      .function_return();
+
+  func = srna.add_function("find_match", "rna_KeyMaps_find_match");
+  func.add_pointer("keymap")
+      .struct_type("KeyMap")
+      .label("Key Map")
+      .description("The key map for comparison")
+      .required();
+  func.add_pointer("result")
+      .struct_type("KeyMap")
+      .label("Key Map")
+      .description("Corresponding key map")
+      .function_return();
+
+  func = srna.add_function("find_modal", "rna_KeyMaps_find_modal");
+  func.add_string("name").label("Operator Name").required();
+  func.add_pointer("keymap")
+      .struct_type("KeyMap")
+      .label("Key Map")
+      .description("Corresponding key map")
+      .function_return();
+}
+
+void RNA_api_keyconfigs(rna::StructBuilder srna)
+{
+  rna::FunctionBuilder func = srna.add_function("new", "rna_KeyConfig_new"); /* add_keyconfig */
+  func.add_string("name").label("Name").required();
+  func.add_pointer("keyconfig")
+      .struct_type("KeyConfig")
+      .label("Key Configuration")
+      .description("Added key configuration")
+      .never_null()
+      .function_return();
+
+  func = srna.add_function("remove", "rna_KeyConfig_remove");
+  func
+      /* remove_keyconfig */
+      .use_reports();
+  func.add_pointer("keyconfig")
+      .struct_type("KeyConfig")
+      .label("Key Configuration")
+      .description("Removed key configuration")
+      .never_null()
+      .required()
+      .rna_pointer_ref();
+
+  /* Helper functions */
+
+  /* Keymap introspection */
+  func = srna.add_function("find_item_from_operator", "rna_KeyConfig_find_item_from_operator");
+  func.use_context();
+  func.add_string("idname").label("Operator Identifier").required();
+  func.add_enum("context").items(rna_enum_operator_context_items);
+  func.add_pointer("properties").struct_type("OperatorProperties").label("").rna_pointer();
+  func.add_enum_flag("include")
+      .label("Include")
+      .items(rna_enum_event_type_mask_items)
+      .default_value(EVT_TYPE_MASK_ALL);
+  func.add_enum_flag("exclude").label("Exclude").items(rna_enum_event_type_mask_items);
+  func.add_pointer("keymap").struct_type("KeyMap").label("").output().rna_pointer();
+  func.add_pointer("item").struct_type("KeyMapItem").label("").rna_pointer().function_return();
+
+  func = srna.add_function("update", "rna_KeyConfig_update"); /* WM_keyconfig_update */
+  func.add_bool("keep_properties")
+      .label("Keep Properties")
+      .description(
+          "Operator properties are kept to allow the operators to be registered again in the "
+          "future");
+}
+
+/* Exposes the #blender::asset_system::asset_library_status_xxx() functions in the WM API, for the
+ * lack of a better place. */
+void RNA_api_asset_library_loading_status(rna::StructBuilder srna)
+{
+  rna::FunctionBuilder func = srna.add_function("asset_library_status_begin_loading",
+                                                "rna_asset_library_status_begin_loading");
+  func.description(
+          "Inform the asset system that the asset library at the given URL is being loaded.")
+      .no_self();
+  func.add_string("library_url")
+      .label("URL")
+      .description("The URL identifying the asset library being loaded")
+      .required();
+  func.add_float("timeout")
+      .label("Timeout")
+      .description(
+          "Maximum time in seconds after which the asset library loading will be considered "
+          "cancelled, if no further status reporting is done (e.g. by repeated calls to "
+          "`asset_library_status_ping_still_loading()`).")
+      .default_value(0.3)
+      .range(0.0, FLT_MAX)
+      .step(1);
+
+  func = srna.add_function("asset_library_status_ping_still_loading",
+                           "rna_asset_library_status_ping_still_loading");
+  func.description(
+          "Inform the asset system that the loading is still ongoing. "
+          "Call this regularly to prevent the loading status to timeout.")
+      .no_self();
+  func.add_string("library_url")
+      .label("URL")
+      .description("The URL identifying the asset library being loaded")
+      .required();
+
+  func = srna.add_function("asset_library_status_ping_metafiles_in_place",
+                           "rna_asset_library_status_ping_metafiles_in_place");
+  func.description(
+          "Inform the asset system that the asset meta files (_asset-library-meta.json, "
+          "asset-listing.json, blender_assets.cats.txt) are in place and ready to be loaded")
+      .no_self();
+  func.add_string("library_url")
+      .label("URL")
+      .description("The URL identifying the asset library being loaded")
+      .required();
+
+  func = srna.add_function("asset_library_status_ping_loaded_new_pages",
+                           "rna_asset_library_status_ping_loaded_new_pages");
+  func.description("Inform the asset system that new content").no_self();
+  func.add_string("library_url")
+      .label("URL")
+      .description("The URL identifying the asset library being loaded")
+      .required();
+
+  func = srna.add_function("asset_library_status_ping_loaded_new_preview",
+                           "rna_asset_library_status_ping_loaded_new_preview");
+  func.description("Inform the asset system that a new preview is available and ready for display")
+      .use_context()
+      .no_self();
+  func.add_string("preview_full_path")
+      .label("URL")
+      .description(
+          "The full path (not URL!) pointing to the asset preview that should be available now")
+      .required();
+
+  func = srna.add_function("asset_library_status_ping_asset_file_progress",
+                           "rna_asset_library_status_ping_asset_file_progress");
+  func.description("Inform the asset system about the current progress of an asset file.")
+      .no_self();
+  func.add_string("absolute_file_url")
+      .label("URL")
+      .description("The absolute URL this file was downloaded from")
+      .required();
+  func.add_int("size_written_high")
+      .label("Size Written to Disk (high bits)")
+      .description(
+          "The high 31 bits of the number of bytes written to disk (after "
+          "uncompressing the download data, if needed)")
+      .range(0, INT_MAX)
+      .soft_range(0, 0)
+      .required();
+  func.add_int("size_written_low")
+      .label("Size Written to Disk (low bits)")
+      .description(
+          "The low 31 bits of the number of bytes written to disk (after "
+          "uncompressing the download data, if needed)")
+      .range(0, INT_MAX)
+      .soft_range(0, 0)
+      .required();
+
+  func = srna.add_function("asset_library_status_ping_asset_file_succeeded",
+                           "rna_asset_library_status_ping_asset_file_succeeded");
+  func.description(
+          "Inform the asset system that a single asset file download has "
+          "finished successfully.")
+      .use_context()
+      .no_self();
+  func.add_string("library_url")
+      .label("URL")
+      .description("The URL identifying the asset library being loaded")
+      .required();
+  func.add_string("absolute_file_url")
+      .label("URL")
+      .description("The absolute URL this file was downloaded from")
+      .required();
+  func.add_string("local_file_abspath")
+      .label("Local Path")
+      .description("The absolute path this file was downloaded to")
+      .required();
+
+  func = srna.add_function("asset_library_status_ping_asset_file_failed",
+                           "rna_asset_library_status_ping_asset_file_failed");
+  func.description(
+          "Inform the asset system that a single asset file download has "
+          "stopped because of some failure.")
+      .use_context()
+      .no_self();
+  func.add_string("library_url")
+      .label("URL")
+      .description("The URL identifying the asset library being loaded")
+      .required();
+  func.add_string("absolute_file_url")
+      .label("URL")
+      .description("The absolute URL this file was downloaded from")
+      .required();
+  func.add_string("local_file_abspath")
+      .label("Local Path")
+      .description("The absolute path this file was supposed to be downloaded to")
+      .required();
+
+  func = srna.add_function("asset_library_status_ping_finished_download_queue",
+                           "rna_asset_library_status_ping_finished_download_queue");
+  func.description(
+          "Inform the asset system that there are no more pending asset "
+          "file downloads for any asset library.")
+      .use_context()
+      .no_self();
+
+  func = srna.add_function("asset_library_status_finished_loading",
+                           "rna_asset_library_status_finished_loading");
+  func.description(
+          "Inform the asset system that the asset library at the given "
+          "URL has successfully finished loading.")
+      .no_self();
+  func.add_string("library_url")
+      .label("URL")
+      .description("The URL identifying the asset library being loaded")
+      .required();
+
+  func = srna.add_function("asset_library_status_failed_loading",
+                           "rna_asset_library_status_failed_loading");
+  func.description(
+          "Inform the asset system that the asset library at the given "
+          "URL failed loading, and should be aborted.")
+      .no_self();
+  func.add_string("library_url")
+      .label("URL")
+      .description("The URL identifying the asset library being loaded")
+      .required();
+  func.add_string("message").label("Message").description("An error message to show to users");
+
+  func = srna.add_function("register_node_group_operators", "rna_register_node_group_operators");
+  func.description(
+          "Trigger manual re-registration of node group operators. Useful "
+          "in background mode where this doesn't happen automatically.")
+      .use_context()
+      .no_self();
+}
+
+}  // namespace blender
+
+#endif

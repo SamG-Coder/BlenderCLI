@@ -1,0 +1,7 @@
+Project: ufbx - Single source file FBX loader
+URL: https://github.com/ufbx/ufbx
+License: SPDX:MIT
+Copyright: "Copyright (c) 2020 Samuli Raivio"
+Upstream version: v0.24.0 (11d3539, 2026-12-06)
+Local modifications:
+* None

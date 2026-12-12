@@ -1,0 +1,165 @@
+/* SPDX-FileCopyrightText: 2009 Blender Authors
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+
+/** \file
+ * \ingroup RNA
+ */
+
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+
+#include "RNA_builder.hh"
+#include "RNA_define.hh"
+
+#include "DNA_scene_types.h"
+
+#include "ANIM_fcurve.hh"
+
+#include "rna_internal.hh" /* own include */
+
+#ifdef RNA_RUNTIME
+
+#  include <cstddef>
+
+#  include "BKE_fcurve.hh"
+#  include "BKE_report.hh"
+
+#  include "WM_api.hh"
+
+namespace blender {
+
+static void rna_FCurve_convert_to_samples(FCurve *fcu, ReportList *reports, int start, int end)
+{
+  /* XXX fcurve_store_samples uses end frame included,
+   * which is not consistent with usual behavior in Blender,
+   * nor python slices, etc. Let have public py API be consistent here at least. */
+  end--;
+  if (start > end) {
+    BKE_reportf(reports, RPT_ERROR, "Invalid frame range (%d - %d)", start, end + 1);
+  }
+  else if (fcu->fpt) {
+    BKE_report(reports, RPT_WARNING, "F-Curve already has sample points");
+  }
+  else if (!fcu->bezt) {
+    BKE_report(reports, RPT_WARNING, "F-Curve has no keyframes");
+  }
+  else {
+    fcurve_store_samples(fcu, nullptr, start, end, fcurve_samplingcb_evalcurve);
+    WM_main_add_notifier(NC_ANIMATION | ND_ANIMCHAN | NA_EDITED, nullptr);
+  }
+}
+
+static void rna_FCurve_convert_to_keyframes(FCurve *fcu, ReportList *reports, int start, int end)
+{
+  if (start >= end) {
+    BKE_reportf(reports, RPT_ERROR, "Invalid frame range (%d - %d)", start, end);
+  }
+  else if (fcu->bezt) {
+    BKE_report(reports, RPT_WARNING, "F-Curve already has keyframes");
+  }
+  else if (!fcu->fpt) {
+    BKE_report(reports, RPT_WARNING, "F-Curve has no sample points");
+  }
+  else {
+    fcurve_samples_to_keyframes(fcu, start, end);
+    WM_main_add_notifier(NC_ANIMATION | ND_ANIMCHAN | NA_EDITED, nullptr);
+  }
+}
+
+static void rna_FCurve_bake(FCurve *fcu,
+                            ReportList *reports,
+                            int start_frame,
+                            int end_frame,
+                            float step,
+                            int remove_existing_as_int)
+{
+  using namespace animrig;
+  if (start_frame >= end_frame) {
+    BKE_reportf(reports,
+                RPT_ERROR,
+                "Invalid frame range (%d - %d). Start Frame is larger than End Frame",
+                start_frame,
+                end_frame);
+    return;
+  }
+
+  const BakeCurveRemove remove_existing = BakeCurveRemove(remove_existing_as_int);
+  bake_fcurve(fcu, {start_frame, end_frame}, step, remove_existing);
+  WM_main_add_notifier(NC_ANIMATION | ND_ANIMCHAN | NA_EDITED, nullptr);
+}
+
+}  // namespace blender
+
+#else
+
+namespace blender {
+
+static const EnumPropertyItem channel_bake_remove_options[] = {
+    {int(animrig::BakeCurveRemove::NONE), "NONE", 0, "None", "Keep all keys"},
+    {int(animrig::BakeCurveRemove::IN_RANGE),
+     "IN_RANGE",
+     0,
+     "In Range",
+     "Remove all keys within the defined range"},
+    {int(animrig::BakeCurveRemove::OUT_RANGE),
+     "OUT_RANGE",
+     0,
+     "Outside Range",
+     "Remove all keys outside the defined range"},
+    {int(animrig::BakeCurveRemove::ALL), "ALL", 0, "All", "Remove all existing keys"},
+};
+
+void RNA_api_fcurves(rna::StructBuilder srna)
+{
+  rna::FunctionBuilder func = srna.add_function("convert_to_samples",
+                                                "rna_FCurve_convert_to_samples");
+  func.description("Convert current FCurve from keyframes to sample points, if necessary")
+      .use_reports();
+  func.add_int("start").label("Start Frame").range(MINAFRAME, MAXFRAME).required();
+  func.add_int("end").label("End Frame").range(MINAFRAME, MAXFRAME).required();
+
+  func = srna.add_function("convert_to_keyframes", "rna_FCurve_convert_to_keyframes");
+  func.description(
+          "Convert current FCurve from sample points to keyframes (linear interpolation), "
+          "if necessary")
+      .use_reports();
+  func.add_int("start").label("Start Frame").range(MINAFRAME, MAXFRAME).required();
+  func.add_int("end").label("End Frame").range(MINAFRAME, MAXFRAME).required();
+
+  func = srna.add_function("bake", "rna_FCurve_bake");
+  func.description("Place keys at even intervals on the existing curve.").use_reports();
+  func.add_int("start")
+      .label("Start Frame")
+      .description("Frame at which to start baking")
+      .range(MINAFRAME, MAXFRAME)
+      .required();
+  func.add_int("end")
+      .label("End Frame")
+      .description("Frame at which to end baking (inclusive)")
+      .range(MINAFRAME, MAXFRAME)
+      .required();
+  func.add_float("step")
+      .label("Step")
+      .description("At which interval to add keys")
+      .default_value(1)
+      .range(0.01, FLT_MAX)
+      .soft_range(1, 16)
+      .step(1);
+  func.add_enum("remove")
+      .label("Remove Options")
+      .description("Choose which keys should be automatically removed by the bake")
+      .items(channel_bake_remove_options)
+      .default_value(int(animrig::BakeCurveRemove::IN_RANGE));
+}
+
+void RNA_api_drivers(StructRNA * /*srna*/)
+{
+  // FunctionRNA *func;
+  // PropertyRNA *parm;
+}
+
+}  // namespace blender
+
+#endif

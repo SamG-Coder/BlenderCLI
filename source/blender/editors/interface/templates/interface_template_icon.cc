@@ -1,0 +1,168 @@
+/* SPDX-FileCopyrightText: 2024 Blender Authors
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+
+/** \file
+ * \ingroup edinterface
+ */
+
+#include "BLI_string_ref.hh"
+
+#include "RNA_access.hh"
+
+#include "UI_interface_layout.hh"
+#include "interface_intern.hh"
+
+namespace blender::ui {
+
+struct IconViewMenuArgs {
+  PointerRNA ptr;
+  PropertyRNA *prop;
+  bool show_labels;
+  float icon_scale;
+};
+
+/* ID Search browse menu, open */
+static Block *icon_view_menu_cb(bContext *C, ARegion *region, void *arg_litem)
+{
+  static IconViewMenuArgs args;
+
+  /* arg_litem is malloced, can be freed by parent button */
+  args = *(static_cast<IconViewMenuArgs *>(arg_litem));
+  const int w = UI_UNIT_X * (args.icon_scale);
+  const int h = UI_UNIT_X * (args.icon_scale + args.show_labels);
+
+  Block *block = block_begin(C, region, "_popup", EmbossType::Pulldown);
+  block_flag_enable(block, BLOCK_LOOP);
+  block_theme_style_set(block, BLOCK_THEME_STYLE_POPUP);
+
+  Vector<EnumPropertyItem> items_buffer;
+  const Span<EnumPropertyItem> item = RNA_property_enum_items(
+      C, &args.ptr, args.prop, items_buffer);
+
+  for (const int a : item.index_range()) {
+    const int x = (a % 8) * w;
+    const int y = -(a / 8) * h;
+
+    const int icon = item[a].icon;
+    const int value = item[a].value;
+    Button *but;
+    if (args.show_labels) {
+      but = uiDefIconTextButR_prop(block,
+                                   ButtonType::Row,
+                                   icon,
+                                   item[a].name,
+                                   x,
+                                   y,
+                                   w,
+                                   h,
+                                   &args.ptr,
+                                   args.prop,
+                                   -1,
+                                   0,
+                                   value,
+                                   std::nullopt);
+    }
+    else {
+      but = uiDefIconButR_prop(block,
+                               ButtonType::Row,
+                               icon,
+                               x,
+                               y,
+                               w,
+                               h,
+                               &args.ptr,
+                               args.prop,
+                               -1,
+                               0,
+                               value,
+                               std::nullopt);
+    }
+    def_but_icon(but, icon, UI_HAS_ICON | BUT_ICON_PREVIEW);
+    button_enum_prop_value_set(but, value);
+  }
+
+  block_bounds_set_normal(block, 0.3f * U.widget_unit);
+  block_direction_set(block, UI_DIR_DOWN);
+
+  return block;
+}
+
+void template_icon(Layout *layout, int icon_value, float icon_scale)
+{
+  Block *block = layout->absolute().block();
+  Button *but = uiDefIconBut(block,
+                             ButtonType::Label,
+                             ICON_X,
+                             0,
+                             0,
+                             UI_UNIT_X * icon_scale,
+                             UI_UNIT_Y * icon_scale,
+                             nullptr,
+                             0.0,
+                             0.0,
+                             "");
+  def_but_icon(but, icon_value, UI_HAS_ICON | BUT_ICON_PREVIEW);
+}
+
+void template_icon_view(Layout *layout,
+                        PointerRNA *ptr,
+                        const StringRefNull propname,
+                        bool show_labels,
+                        float icon_scale,
+                        float icon_scale_popup)
+{
+  PropertyRNA *prop = RNA_struct_find_property(ptr, propname.c_str());
+
+  if (!prop || RNA_property_type(prop) != PROP_ENUM) {
+    RNA_warning("property of type Enum not found: %s.%s",
+                RNA_struct_identifier(ptr->type),
+                propname.c_str());
+    return;
+  }
+
+  Block *block = layout->absolute().block();
+
+  Vector<EnumPropertyItem> items_buffer;
+  const Span<EnumPropertyItem> items = RNA_property_enum_items(
+      static_cast<bContext *>(block->evil_C), ptr, prop, items_buffer);
+  const int value = RNA_property_enum_get(ptr, prop);
+  int icon = ICON_NONE;
+  RNA_enum_icon_from_value(items, value, &icon);
+
+  Button *but;
+  if (RNA_property_editable(ptr, prop)) {
+    IconViewMenuArgs *cb_args = MEM_new<IconViewMenuArgs>(__func__);
+    cb_args->ptr = *ptr;
+    cb_args->prop = prop;
+    cb_args->show_labels = show_labels;
+    cb_args->icon_scale = icon_scale_popup;
+
+    but = uiDefBlockButN(block,
+                         icon_view_menu_cb,
+                         cb_args,
+                         "",
+                         0,
+                         0,
+                         UI_UNIT_X * icon_scale,
+                         UI_UNIT_Y * icon_scale,
+                         "");
+  }
+  else {
+    but = uiDefIconBut(block,
+                       ButtonType::Label,
+                       ICON_X,
+                       0,
+                       0,
+                       UI_UNIT_X * icon_scale,
+                       UI_UNIT_Y * icon_scale,
+                       nullptr,
+                       0.0,
+                       0.0,
+                       "");
+  }
+
+  def_but_icon(but, icon, UI_HAS_ICON | BUT_ICON_PREVIEW);
+}
+
+}  // namespace blender::ui

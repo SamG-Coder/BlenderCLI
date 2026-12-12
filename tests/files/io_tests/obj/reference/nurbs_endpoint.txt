@@ -1,0 +1,75 @@
+==== Curves(new): 3
+- Curve 'CurveEndpointRange01' splines:1 control-points:15
+  - attr 'curve_type' INT8 CURVE
+    - 3 
+  - attr 'cyclic' BOOLEAN CURVE
+    - 0 
+  - attr 'knots_mode' INT8 CURVE
+    - 4 
+  - attr 'nurbs_order' INT8 CURVE
+    - 4 
+  - attr 'nurbs_weight' FLOAT POINT
+    - 1.000 1.000 1.000 1.000 1.000 ... 1.000 1.000 1.000 1.000 1.000 
+  - attr 'position' FLOAT_VECTOR POINT
+    - (0.290, 0.000, -0.110)
+    - (-2.670, 0.000, -15.710)
+    - (2.980, 0.000, -18.050)
+      ...
+    - (13.380, 0.000, 0.060)
+    - (20.200, 0.000, -2.260)
+    - (22.170, 0.000, -5.310)
+
+- Curve 'CurveEndpointRangeNon01' splines:1 control-points:15
+  - attr 'curve_type' INT8 CURVE
+    - 3 
+  - attr 'cyclic' BOOLEAN CURVE
+    - 0 
+  - attr 'knots_mode' INT8 CURVE
+    - 4 
+  - attr 'nurbs_order' INT8 CURVE
+    - 4 
+  - attr 'nurbs_weight' FLOAT POINT
+    - 1.000 1.000 1.000 1.000 1.000 ... 1.000 1.000 1.000 1.000 1.000 
+  - attr 'position' FLOAT_VECTOR POINT
+    - (0.290, 0.000, -0.110)
+    - (-2.670, 0.000, -15.710)
+    - (2.980, 0.000, -18.050)
+      ...
+    - (13.380, 0.000, 0.060)
+    - (20.200, 0.000, -2.260)
+    - (22.170, 0.000, -5.310)
+
+- Curve 'CurveNoEndpointRange01' splines:1 control-points:15
+  - attr 'curve_type' INT8 CURVE
+    - 3 
+  - attr 'cyclic' BOOLEAN CURVE
+    - 0 
+  - attr 'knots_mode' INT8 CURVE
+    - 4 
+  - attr 'nurbs_order' INT8 CURVE
+    - 4 
+  - attr 'nurbs_weight' FLOAT POINT
+    - 1.000 1.000 1.000 1.000 1.000 ... 1.000 1.000 1.000 1.000 1.000 
+  - attr 'position' FLOAT_VECTOR POINT
+    - (0.290, 0.000, -0.110)
+    - (-2.670, 0.000, -15.710)
+    - (2.980, 0.000, -18.050)
+      ...
+    - (13.380, 0.000, 0.060)
+    - (20.200, 0.000, -2.260)
+    - (22.170, 0.000, -5.310)
+
+==== Objects: 3
+- Obj 'CurveEndpointRange01' CURVES data:'CurveEndpointRange01'
+  - pos 0.000, 0.000, 0.000
+  - rot 1.571, 0.000, 0.000 (XYZ)
+  - scl 1.000, 1.000, 1.000
+- Obj 'CurveEndpointRangeNon01' CURVES data:'CurveEndpointRangeNon01'
+  - pos 0.000, 0.000, 0.000
+  - rot 1.571, 0.000, 0.000 (XYZ)
+  - scl 1.000, 1.000, 1.000
+- Obj 'CurveNoEndpointRange01' CURVES data:'CurveNoEndpointRange01'
+  - pos 0.000, 0.000, 0.000
+  - rot 1.571, 0.000, 0.000 (XYZ)
+  - scl 1.000, 1.000, 1.000
+
