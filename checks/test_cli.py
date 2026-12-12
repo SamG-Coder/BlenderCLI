@@ -28,6 +28,62 @@ def invoke(*args, stdin=None, status=0):
 
 
 class Commands(unittest.TestCase):
+    def test_bulk_shading(self):
+        code = """mesh = bpy.data.meshes.new('test')
+mesh.shade_flat()
+mesh.from_pydata([(0,0,0), (1,0,0), (1,1,0), (0,1,0)], [], [(0,1,2), (2,3,0)])
+assert all(not f.use_smooth for f in mesh.polygons)
+mesh.shade_smooth()
+assert all(f.use_smooth for f in mesh.polygons)
+mesh.shade_flat()
+assert all(not f.use_smooth for f in mesh.polygons)
+assert all(v.value for v in mesh.attributes['sharp_face'].data)
+"""
+        invoke("exec", code)
+
+    def test_checkpoints(self):
+        history = invoke("add", "cube", "Body", "{}", "checkpoint", "before",
+                         "edit", "Body", '{"location":[3,2,1]}', "checkpoint", "after",
+                         "exec", "old_ref = bpy.data.objects['Body']", "undo",
+                         "eval", "'old_ref' in globals()", "inspect", "redo", "inspect")
+        self.assertFalse(history[-4]["result"])
+        self.assertEqual(history[-3]["result"]["objects"][0]["position"], [0, 0, 0])
+        self.assertEqual(history[-1]["result"]["objects"][0]["position"], [3, 2, 1])
+        self.assertTrue(all(m["ms"] >= 0 for m in history))
+        invoke("undo", status=1)
+        invoke("redo", status=1)
+        invoke("checkpoint", "", status=1)
+
+    def test_preview_preserves_final(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "draft.png"
+            path.write_bytes(b"old version")
+            replies = invoke("add", "camera", "Camera", "{}", "cycles", "cpu",
+                             "set", "scene.cycles.samples", "16",
+                             "set", "scene.render.resolution_x", "1920",
+                             "set", "scene.render.resolution_y", "200",
+                             "set", "scene.render.resolution_percentage", "90",
+                             "set", "scene.render.filepath", '"//original.jpg"',
+                             "preview", path, "get", "scene.cycles.samples",
+                             "get", "scene.render.resolution_percentage", "get", "scene.render.filepath")
+            self.assertEqual(replies[-4]["result"]["samples"], 4)
+            self.assertEqual(int.from_bytes(path.read_bytes()[16:20], "big"), 960)
+            self.assertEqual([r["result"] for r in replies[-3:]], [16, 90, "//original.jpg"])
+            self.assertEqual(list(path.parent.iterdir()), [path])
+
+    def test_failed_preview_preserves_previous_image(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "draft.png"
+            path.write_bytes(b"old version")
+            commands = [("cycles", "cpu"), ("set", "scene.cycles.samples", 30),
+                        ("preview", str(path)), ("get", "scene.cycles.samples")]
+            data = "".join(json.dumps(dict(cmd=c, args=args))+"\n" for c, *args in commands)
+            lines = invoke("--stream", stdin=data.encode(), status=1)
+            self.assertFalse(lines[-2]["ok"])
+            self.assertEqual(lines[-1]["result"], 30)
+            self.assertEqual(path.read_bytes(), b"old version")
+            self.assertEqual(list(path.parent.iterdir()), [path])
+
     def test_cycles_worker(self):
         lines = invoke("cycles", "cpu", "get", "scene.render.engine",
                        "get", "scene.cycles.device", "get", "scene.render.use_persistent_data")

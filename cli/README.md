@@ -35,6 +35,26 @@ Get-Content examples/scene.jsonl | & $b --stream
 
 Commands report `ok`, plus `result` or `error`. Chains stop on error. Syntax errors exit 2 and execution errors exit 1. A stream continues after ordinary errors and exits 1 if any request failed. Changes before errors may persist.
 
+## Review and revise a scene
+
+For iterative work use one `--stream` process. Each successful request reports elapsed milliseconds in `ms`, excluding response serialization and process startup. Check the reply's `ok` and `id` before reading an image. The following requests assume the example car has been saved.
+
+```jsonl
+{"id":1,"cmd":"open","args":["out/coupe.blend"]}
+{"id":2,"cmd":"checkpoint","args":["Original"]}
+{"id":3,"cmd":"set","args":["scene.camera.data.lens",55]}
+{"id":4,"cmd":"checkpoint","args":["Wider"]}
+{"id":5,"cmd":"preview","args":["out/wider.png"]}
+{"id":6,"cmd":"undo"}
+{"id":7,"cmd":"preview","args":["out/original.png"]}
+{"id":8,"cmd":"redo"}
+{"id":9,"cmd":"render","args":["out/final.png"]}
+```
+
+* `preview` targets a long edge of at most 960 pixels within Blender's percentage limits. It limits Cycles and EEVEE to at most four samples. A temporary file replaces the target only after rendering succeeds. Output path, percentage and sample count are restored, including on failure. The normal Cycles hardware policy still applies.
+* `checkpoint` saves the current state in Blender's in-memory undo history. Push one before and another after each revision you might revisit. Blender limits the number and size of history entries. Checkpoint labels are descriptions, not lookup keys.
+* `undo` and `redo` move between recorded steps. They clear the Python namespace because Blender may discard referenced data. They do not roll back file writes. Use `save` for a durable copy, especially before leaving the worker or opening a different file.
+
 ## Automatic Cycles hardware setup
 
 Open a Cycles scene and run `render` directly. Setup is automatic for verbs and streams including Python calling `bpy.ops.render.render()`. The first Cycles render checks device and driver compatibility. BlenderCLR tries OptiX, Metal, CUDA, HIP and oneAPI in order when compiled in, then CPU. It enables GPU OpenImageDenoise on supported selected devices and persistent render data. Samples, image size, denoiser algorithm and bounce settings stay as authored. Other engines keep their own settings.

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import runpy
 import sys
+import time
 import traceback
 
 import bpy
@@ -17,6 +18,7 @@ VERBS = {
     "select": "name", "get": "rna_path", "set": "rna_path json",
     "ops": "filter", "describe": "operator", "op": "operator json",
     "import": "file", "export": "file", "render": "file", "cycles": "backend",
+    "preview": "file.png", "checkpoint": "label", "undo": "", "redo": "",
     "run": "script.py", "eval": "expression", "exec": "code", "script": "code",
 }
 
@@ -200,15 +202,14 @@ def operator(name):
         raise ValueError("Expected an operator like mesh.primitive_cube_add")
     fn = getattr(getattr(bpy.ops, module), method)
     try:
-        fn.get_rna_type()
+        rna = fn.get_rna_type()
     except KeyError:
         raise ValueError(f"Unknown operator {name}. Use ops to search registered operators.") from None
-    return fn
+    return fn, rna
 
 
 def describe(name):
-    fn = operator(name)
-    rna = fn.get_rna_type()
+    fn, rna = operator(name)
     props = {}
     for prop in rna.properties:
         if prop.identifier == "rna_type":
@@ -226,8 +227,8 @@ def describe(name):
 def invoke(name, args):
     if not isinstance(args, dict):
         raise ValueError("Operator arguments must be a JSON object")
-    fn = operator(name)
-    props = fn.get_rna_type().properties
+    fn, rna = operator(name)
+    props = rna.properties
     for key, value in args.items():
         prop = props.get(key)
         if prop is None or key == "rna_type":
@@ -399,6 +400,41 @@ def cycles(backend):
     return result
 
 
+def preview(path):
+    """Produce a fresh draft without changing the authored final settings."""
+    import tempfile
+    path = Path(path).resolve()
+    if path.suffix.lower() != ".png":
+        raise ValueError("preview requires a .png path")
+    scene = bpy.context.scene
+    r = scene.render
+    options = []
+    percent = min(r.resolution_percentage,
+                  max(1, 96000 // max(r.resolution_x, r.resolution_y)))
+    options.append((r, "resolution_percentage", percent))
+    if r.engine == "CYCLES":
+        options.append((scene.cycles, "samples", min(4, scene.cycles.samples)))
+    elif r.engine == "BLENDER_EEVEE":
+        options.append((scene.eevee, "taa_render_samples", min(4, scene.eevee.taa_render_samples)))
+    original = [(obj, key, getattr(obj, key)) for obj, key, _ in options]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # A failed preview must never acknowledge a previous image at the same path.
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix=".preview-") as folder:
+        draft = Path(folder) / path.name
+        try:
+            for obj, key, value in options:
+                setattr(obj, key, value)
+            result = file_action("render", draft)
+            draft.replace(path)
+            result.update(file=str(path), percent=percent, engine=r.engine)
+            if len(options) > 1:
+                result["samples"] = options[-1][2]
+            return result
+        finally:
+            for obj, key, value in reversed(original):
+                setattr(obj, key, value)
+
+
 def file_action(verb, path):
     path = Path(path).resolve()
     ext = path.suffix.lower()[1:]
@@ -469,7 +505,22 @@ def dispatch(verb, args, scope, area=None):
         return inspect_scene()
     if verb == "validate":
         return validate()
+    if verb == "checkpoint":
+        if not isinstance(args[0], str) or not args[0].strip():
+            raise ValueError("A checkpoint needs a label")
+        invoke("ed.undo_push", {"message": args[0]})
+        return args[0]
+    if verb in {"undo", "redo"}:
+        if not getattr(bpy.ops.ed, verb).poll():
+            raise ValueError(f"No {verb} step available. Use checkpoint before and after editing.")
+        status = invoke("ed." + verb, {})
+        # An undo may replace any ID that was referenced by a Python variable.
+        scope.clear()
+        scope.update(bpy=bpy, __name__="__main__")
+        return status
     value = args[0]
+    if verb == "preview":
+        return preview(value)
     if verb == "cycles":
         return cycles(value)
     if verb in ("open", "save", "render", "import", "export"):
@@ -543,8 +594,10 @@ def respond(out, request, scope):
         verb = request["cmd"]
         if unknown := request.keys() - {"cmd", "id", "args", "area"}:
             raise ValueError(f"Unknown fields: {sorted(unknown)}")
+        start = time.perf_counter()
         result = dispatch(verb, request.get("args", []), scope, request.get("area"))
-        line = json.dumps({"id": ident, "cmd": verb, "ok": True, "result": result},
+        elapsed = round((time.perf_counter() - start) * 1000, 3)
+        line = json.dumps({"id": ident, "cmd": verb, "ok": True, "result": result, "ms": elapsed},
                           default=serialize, allow_nan=False, separators=(",", ":"))
         ok = True
     except Exception as exc:

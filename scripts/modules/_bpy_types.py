@@ -874,8 +874,11 @@ class Mesh(_types.ID):
         setting the "sharp_face" attribute true for every face
         """
         sharp_faces = _name_convention_attribute_ensure(self.attributes, "sharp_face", 'FACE', 'BOOLEAN')
-        for value in sharp_faces.data:
-            value.value = True
+        # A per-face RNA write tags the mesh repeatedly. Transfer all boolean
+        # values in one call, with one byte per face and a matching buffer type.
+        data = sharp_faces.data
+        if len(data):
+            data.foreach_set("value", memoryview(b"\x01" * len(data)).cast("?"))
 
     def shade_smooth(self):
         """
