@@ -45,7 +45,16 @@ for kind in ['source','windows-x64']:
             if file.startswith(('lib/','examples/comparisons/')) or (file.startswith('tests/') and file in fixture_data):continue
             p=Path(file)
             if kind=='source' or file in ('README.md','LICENSE','COPYING','AUTHORS','DISTRIBUTION.md') or file.startswith(('doc/license/','examples/','cli/')):
-                if file not in z.NameToInfo:add(z,p)
+                if file in z.NameToInfo:continue
+                if kind=='windows-x64' and file=='LICENSE':
+                    z.write(p,'LICENSE.txt')
+                elif kind=='windows-x64' and file in ('README.md','DISTRIBUTION.md'):
+                    z.writestr(file,p.read_text(encoding='utf8').replace('(LICENSE)','(LICENSE.txt)'))
+                else:add(z,p)
+        names={s.casefold() for s in z.namelist()}
+        parents={d.as_posix().casefold() for s in z.namelist() for d in Path(s).parents}
+        if len(names)!=len(z.namelist()) or names & parents:
+            raise ValueError('Windows file name collision: '+str(names & parents))
     paths.append(dest)
     print(dest,dest.stat().st_size,flush=True)
 (out/'SHA256SUMS.txt').write_text(''.join(sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n' for p in paths),encoding='ascii')

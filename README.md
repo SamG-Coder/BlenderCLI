@@ -49,6 +49,17 @@ For interactive agents, send a UTF-8 JSON object per line to stdin, flush, and r
 - Desktop windows, mouse-driven tools and modal workflows are unavailable. Some add-ons require a GUI. This fork is based on development code. Keep backups of production files.
 - The [benchmark notes](cli/BENCHMARK.md) distinguish cold start, command latency and rendering. No city, vehicle fleet or third-party bridge installation is needed.
 
+## Small checkout for CLI changes
+
+Use this with an extracted Windows build to edit the command layer or run the tests without compiling. The sparse checkout measured 859 KiB of Git packs at v0.1.0. It omits native sources.
+
+```powershell
+git clone --depth 1 --single-branch --filter=blob:none --sparse https://github.com/SamG-Coder/BlenderCLR.git commands
+git -C commands sparse-checkout set --no-cone '/cli/' '/scripts/modules/_bl_cli.py' '/checks/test_cli.py' '/examples/panel.py' '/examples/car.py' '/examples/scene.jsonl' '/README.md' '/LICENSE' '/DISTRIBUTION.md' '/.gitattributes' '/.lfsconfig'
+$env:BLENDERCLR_EXE = (Resolve-Path .\blender.exe).Path
+python commands/checks/test_cli.py
+```
+
 ## Build or edit
 
 For a small checkout, skip automatic LFS downloads. Run the preparation step only when compiling. It fetches the required data and the pinned Windows libraries. The C++ build still compiles Blender and needs substantial RAM, disk space and time.
