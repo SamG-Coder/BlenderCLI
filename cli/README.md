@@ -84,7 +84,7 @@ For iterative work use one `--stream` process. Each successful request reports e
 
 ## Automatic Cycles hardware setup
 
-Open a Cycles scene and run `render` directly. Setup is automatic for verbs and streams including Python calling `bpy.ops.render.render()`. The first Cycles render checks device and driver compatibility. BlenderCLR tries OptiX, Metal, CUDA, HIP and oneAPI in order when compiled in, then CPU. It enables GPU OpenImageDenoise on supported selected devices and persistent render data. Samples, image size, denoiser algorithm and bounce settings stay as authored. Other engines keep their own settings.
+Open a Cycles scene and run `render` directly. Setup is automatic for verbs and streams including Python calling `bpy.ops.render.render()`. The first Cycles render checks device and driver compatibility. BlenderCLI tries OptiX, Metal, CUDA, HIP and oneAPI in order when compiled in, then CPU. It enables GPU OpenImageDenoise on supported selected devices and persistent render data. Samples, image size, denoiser algorithm and bounce settings stay as authored. Other engines keep their own settings.
 
 The selected device metadata is cached once per worker process. A fresh process checks again. Keeping a `--stream` worker alive also retains GPU resources when Cycles can reuse them. Device names and the selected backend appear in the JSON render reply. GPU discovery is lazy so non-rendering jobs avoid that cost. GPU selection is based on reported compatibility. Out-of-memory errors and driver failures during rendering still need handling by the caller.
 
@@ -112,9 +112,9 @@ The benchmark-only MCP adapter exposes execute_blender_code. Scene inspection an
 Use 64-bit Windows, Visual Studio with Desktop development with C++, Windows SDK and Ninja, CMake, Git LFS and PowerShell 7. A system Python 3.11+ runs packaging and black-box tests. The release configuration was tested with Visual Studio 2026. The default build retains the modeling tools and CPU Cycles, skipping NVIDIA kernel compilation and SDK setup. It does not need a separate installed Blender.
 
 ```powershell
-# From the checkout or extracted BlenderCLR source ZIP
+# From the checkout or extracted BlenderCLI source ZIP
 .\cli\prepare.ps1
-$env:BLENDERCLR_JOBS = '8'
+$env:BLENDERCLI_JOBS = '8'
 .\cli\build.cmd
 python checks/test_cli.py
 ```
@@ -125,7 +125,7 @@ For the NVIDIA preview build, install a compatible CUDA toolkit (tested with 13.
 
 ```powershell
 .\cli\prepare.ps1 -Nvidia
-$env:BLENDERCLR_ARCH = 'sm_120'
+$env:BLENDERCLI_ARCH = 'sm_120'
 .\cli\build.cmd nvidia
 python checks/test_cli.py
 ```
@@ -137,10 +137,10 @@ If only the embedded Python commands have changed, reuse an extracted build of t
 ```powershell
 $runtime = Resolve-Path .\install
 Copy-Item scripts/modules/_bl_cli.py "$runtime/5.4/scripts/modules/_bl_cli.py"
-$env:BLENDERCLR_EXE = "$runtime/blender.exe"
+$env:BLENDERCLI_EXE = "$runtime/blender.exe"
 python checks/test_cli.py
 ```
 
 ### Release checks
 
-From a committed checkout, build the target profile and run the tests. Run `python cli/package.py v0.1.0` from the checkout to write the two ZIPs and SHA256SUMS.txt under out. Review the manifest, extract the Windows ZIP in a fresh folder, point BLENDERCLR_EXE at its executable and repeat the tests. Keep the source archive with the Windows download. See [distribution notes](../DISTRIBUTION.md) and [measurements](BENCHMARK.md).
+From a committed checkout, build the target profile and run the tests. Run `python cli/package.py v0.1.0` from the checkout to write the two ZIPs and SHA256SUMS.txt under out. Review the manifest, extract the Windows ZIP in a fresh folder, point BLENDERCLI_EXE at its executable and repeat the tests. Keep the source archive with the Windows download. See [distribution notes](../DISTRIBUTION.md) and [measurements](BENCHMARK.md).

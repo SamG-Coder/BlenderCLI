@@ -14,7 +14,7 @@ try {
     $lib = 'lib/windows_x64'
     $pin = '877c39f494ea17402a1d9ce8cc078bddb754cc74'
     if (Test-Path .git) {
-        Invoke-CheckedGit lfs pull '--include=assets/**,release/**,scripts/**' '--exclude='
+        Invoke-CheckedGit lfs pull '--include=assets/**,release/**,scripts/**,doc/**' '--exclude='
         $env:GIT_LFS_SKIP_SMUDGE = '1'
         Invoke-CheckedGit submodule update --init --checkout --depth 1 $lib
     } elseif (!(Test-Path "$lib/.git")) {

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Pack a tested Windows install and corresponding tracked build source. Python 3.11+."""
 from pathlib import Path
 from hashlib import sha256
@@ -9,7 +10,7 @@ os.chdir(root)
 tag=sys.argv[1]
 if not re.fullmatch('v[0-9]+[.][0-9]+[.][0-9]+(-[a-z0-9.]+)?',tag):
     sys.exit("Expected a release tag such as v0.1.0")
-name='BlenderCLR-'+tag
+name='BlenderCLI-'+tag
 out=root/'out'/name
 out.mkdir(exist_ok=True,parents=True)
 def git(*args):
@@ -29,7 +30,7 @@ paths=[]
 for kind in ['source','windows-x64']:
     dest=out/(name+'-'+kind+'.zip')
     with ZipFile(dest,'w',ZIP_DEFLATED,compresslevel=7) as z:
-        z.writestr('REVISION.txt',rev+'\nhttps://github.com/SamG-Coder/BlenderCLR/releases/tag/'+tag+'\n')
+        z.writestr('REVISION.txt',rev+'\nhttps://github.com/SamG-Coder/BlenderCLI/releases/tag/'+tag+'\n')
         if kind=='windows-x64':
             # Avoid capturing files from a developer's local addon or Python directories.
             for row in Path('build/install_manifest.txt').read_text().splitlines():

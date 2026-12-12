@@ -112,5 +112,5 @@
 *.btx filter=lfs diff=lfs merge=lfs -text
 scripts/modules/_bpy_internal/assets/remote_library/*_openapi.py linguist-generated=true
 
-# BlenderCLR, 2026-12-13. Keep the CLI badge visible without Git LFS.
-cli/BlenderCLR.png -filter -diff -merge -text
+# BlenderCLI, 2026-12-13. Keep the CLI badge visible without Git LFS.
+cli/BlenderCLI.png -filter -diff -merge -text

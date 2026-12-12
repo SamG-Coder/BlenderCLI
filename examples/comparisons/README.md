@@ -1,10 +1,10 @@
 # Vehicle modeling comparisons
 
-Two independent sessions modeled each generated reference using original geometry. One used BlenderCLR's direct CLI. The other used stock Blender 5.2.1 LTS through background Python. Both aimed for the same 1536 × 1024 camera view with 16 Cycles samples and denoising. These are visual models. The hidden surfaces are inferred from one image.
+Two independent sessions modeled each generated reference using original geometry. One used BlenderCLI's direct CLI. The other used stock Blender 5.2.1 LTS through background Python. Both aimed for the same 1536 × 1024 camera view with 16 Cycles samples and denoising. These are visual models. The hidden surfaces are inferred from one image.
 
 ## Coupe
 
-| Reference | BlenderCLR | Normal Blender |
+| Reference | BlenderCLI | Normal Blender |
 |---|---|---|
 | ![Photographic reference](challenge/reference.png) | ![Direct result](challenge/direct/final.png) | ![Normal result](challenge/normal/final.png) |
 

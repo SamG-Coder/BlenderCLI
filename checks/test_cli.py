@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-EXE = Path(os.environ.get("BLENDERCLR_EXE", ROOT / "install/blender.exe")).resolve()
+EXE = Path(os.environ.get("BLENDERCLI_EXE", ROOT / "install/blender.exe")).resolve()
 
 
 def call(*argv, stdin=None, status=0):

@@ -36,7 +36,7 @@ The profile script requires OptiX and explicitly controls the device. The worker
 
 ## Independent modeling challenge
 
-Two independent sessions received the same generated reference image. The direct session used the BlenderCLR fork of Blender 5.4 Alpha. The other used stock Blender 5.2.1 LTS in background mode with Python. Both sessions used 1536 × 1024 Cycles CPU, 16 samples and denoising for their final images. Neither used MCP. Open [the comparison viewer](../examples/comparisons/challenge/index.html) locally.
+Two independent sessions received the same generated reference image. The direct session used the BlenderCLI fork of Blender 5.4 Alpha. The other used stock Blender 5.2.1 LTS in background mode with Python. Both sessions used 1536 × 1024 Cycles CPU, 16 samples and denoising for their final images. Neither used MCP. Open [the comparison viewer](../examples/comparisons/challenge/index.html) locally.
 
 | Measure | Direct CLI session | Normal Blender session |
 |---|---:|---:|
@@ -64,7 +64,7 @@ The direct session script spent much of its time repeatedly evaluating body curv
 
 ### Automatic render settings on the finished scenes
 
-For each saved scene the baseline is one timed CPU render in its originating application. The other measurements use a fresh BlenderCLR JSONL worker opening that same scene, then rendering four PNGs with no device command. The warm figure is the median of renders two to four. Render timings exclude launching Blender and opening the file. The stock scene comparison also spans Blender versions.
+For each saved scene the baseline is one timed CPU render in its originating application. The other measurements use a fresh BlenderCLI JSONL worker opening that same scene, then rendering four PNGs with no device command. The warm figure is the median of renders two to four. Render timings exclude launching Blender and opening the file. The stock scene comparison also spans Blender versions.
 
 | Saved scene | CPU | First auto GPU | Warm auto GPU | Mean absolute RGB difference out of 255 |
 |---|---:|---:|---:|---:|

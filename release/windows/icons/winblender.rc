@@ -1,4 +1,4 @@
-// Modified for BlenderCLR, 2026-12-12 to 2026-12-13. See DISTRIBUTION.md.
+// Modified for BlenderCLI, 2026-12-12 to 2026-12-13. See DISTRIBUTION.md.
 #define BLENDERFILE 1
 #define IDR_VERSION1 1
 
@@ -10,7 +10,7 @@
 	#define BLEN_VER_RC_STR STRINGIFY(BLEN_VER_RC_STR_M)
 #endif
 
-APPICON ICON DISCARDABLE "BlenderCLR.ico"
+APPICON ICON DISCARDABLE "BlenderCLI.ico"
 
 
 IDR_VERSION1 VERSIONINFO
@@ -25,11 +25,11 @@ BEGIN
     BEGIN
       VALUE "FileVersion", BLEN_VER_RC_STR
       VALUE "ProductVersion", BLEN_VER_RC_STR
-      VALUE "CompanyName", "BlenderCLR contributors"
-      VALUE "FileDescription", "BlenderCLR command line"
+      VALUE "CompanyName", "BlenderCLI contributors"
+      VALUE "FileDescription", "BlenderCLI command line"
       VALUE "LegalCopyright", "GPLv3 (Blender Foundation and contributors)"
       VALUE "OriginalFilename", "blender.exe"
-      VALUE "ProductName", "BlenderCLR"
+      VALUE "ProductName", "BlenderCLI"
     END
   END
   BLOCK "VarFileInfo"

@@ -1,10 +1,10 @@
-<img src="cli/BlenderCLR.png" width="88" alt="BlenderCLR terminal cube">
+<img src="cli/BlenderCLI.png" width="88" alt="BlenderCLI terminal cube">
 
-# BlenderCLR
+# BlenderCLI
 
-Run Blender Python from a terminal, build scenes in a command chain, or keep one process alive for an agent. BlenderCLR is an independent Windows x64 fork of [Blender 5.4 Alpha](https://projects.blender.org/blender/blender/commit/233c5ae4e04cfa9c524bfba48445c7da0dc79cd1). It starts headless and uses Blender's own data, modifiers, exporters and Cycles renderer.
+Run Blender Python from a terminal, build scenes in a command chain, or keep one process alive for an agent. BlenderCLI is an independent Windows x64 fork of [Blender 5.4 Alpha](https://projects.blender.org/blender/blender/commit/233c5ae4e04cfa9c524bfba48445c7da0dc79cd1). It starts headless and uses Blender's own data, modifiers, exporters and Cycles renderer.
 
-**[Download the Windows build and matching source](https://github.com/SamG-Coder/BlenderCLR/releases)** · [Command guide](cli/README.md) · [Licenses and source](DISTRIBUTION.md)
+**[Download the Windows build and matching source](https://github.com/SamG-Coder/BlenderCLI/releases)** · [Command guide](cli/README.md) · [Licenses and source](DISTRIBUTION.md)
 
 ## Run in a minute
 
@@ -54,9 +54,9 @@ For interactive agents, send a UTF-8 JSON object per line to stdin, flush, and r
 Use this with an extracted Windows build to edit the command layer or run the tests without compiling. The sparse checkout measured 859 KiB of Git packs at v0.1.0. It omits native sources.
 
 ```powershell
-git clone --depth 1 --single-branch --filter=blob:none --sparse https://github.com/SamG-Coder/BlenderCLR.git commands
+git clone --depth 1 --single-branch --filter=blob:none --sparse https://github.com/SamG-Coder/BlenderCLI.git commands
 git -C commands sparse-checkout set --no-cone '/cli/' '/scripts/modules/_bl_cli.py' '/checks/test_cli.py' '/examples/panel.py' '/examples/car.py' '/examples/scene.jsonl' '/README.md' '/LICENSE' '/DISTRIBUTION.md' '/.gitattributes' '/.lfsconfig'
-$env:BLENDERCLR_EXE = (Resolve-Path .\blender.exe).Path
+$env:BLENDERCLI_EXE = (Resolve-Path .\blender.exe).Path
 python commands/checks/test_cli.py
 ```
 
@@ -66,12 +66,12 @@ For a small checkout, skip automatic LFS downloads. Run the preparation step onl
 
 ```powershell
 $env:GIT_LFS_SKIP_SMUDGE = '1'
-git clone --depth 1 --single-branch https://github.com/SamG-Coder/BlenderCLR.git
+git clone --depth 1 --single-branch https://github.com/SamG-Coder/BlenderCLI.git
 Remove-Item Env:GIT_LFS_SKIP_SMUDGE
-Set-Location BlenderCLR
+Set-Location BlenderCLI
 .\cli\prepare.ps1
 .\cli\build.cmd
 .\install\blender.exe examples/panel.py
 ```
 
-See [build requirements, the optional NVIDIA build and faster Python-only edits](cli/README.md#build). The combined program is distributed under [GNU GPL v3](LICENSE). Individual components retain [their respective terms](https://github.com/SamG-Coder/BlenderCLR/blob/main/release/license/license.md). BlenderCLR is independent of the Blender Foundation.
+See [build requirements, the optional NVIDIA build and faster Python-only edits](cli/README.md#build). The combined program is distributed under [GNU GPL v3](LICENSE). Individual components retain [their respective terms](https://github.com/SamG-Coder/BlenderCLI/blob/main/release/license/license.md). BlenderCLI is independent of the Blender Foundation.
