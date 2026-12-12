@@ -47,6 +47,74 @@ PRIMITIVES = {
                              "depth": 2.0, "cap_ends": True}),
 }
 
+BOX_DEFAULTS = {"size": [2, 2, 2], "radius": 0.15, "segments": 8}
+
+
+def primitive_operators():
+    # Discover the factory operators registered in this build. Keep the direct
+    # BMesh path for common shapes and its existing argument names.
+    result = {}
+    for module in ("mesh", "curve", "surface"):
+        for method in dir(getattr(bpy.ops, module)):
+            if method.startswith("primitive_") and method.endswith("_add"):
+                kind = method[len("primitive_"):-len("_add")]
+                if kind == "nurbs_surface_surface":
+                    kind = "nurbs_surface"
+                if kind not in PRIMITIVES:
+                    result[kind] = f"{module}.{method}"
+    return result
+
+
+def rounded_box(bm, shape):
+    import bmesh
+    from mathutils import Matrix
+    if shape.keys() - BOX_DEFAULTS.keys():
+        raise ValueError(f"Expected rounded_box parameters like {BOX_DEFAULTS}")
+    options = BOX_DEFAULTS | shape
+    size, radius, segments = options["size"], options["radius"], options["segments"]
+    if len(size) != 3 or not 0 < radius < min(size) / 2:
+        raise ValueError("Use three dimensions and a positive radius below half the shortest side")
+    if type(segments) is not int or not 1 <= segments <= 128:
+        raise ValueError("Use 1 to 128 bevel segments")
+    # Bake dimensions before beveling to keep a circular radius on uneven sides.
+    bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Diagonal((*size, 1)))
+    result = bmesh.ops.bevel(bm, geom=list(bm.edges), offset=radius, segments=segments,
+                             affect='EDGES', profile=0.5)
+    for face in result["faces"]:
+        face.smooth = True
+
+
+def operator_primitive(op, name, shape, options):
+    # A primitive operator in edit mode would append to the active mesh.
+    if bpy.context.mode != 'OBJECT' or shape.get("enter_editmode"):
+        raise ValueError("Named creation needs Object Mode. Use op to add to an edit mesh.")
+    layer = bpy.context.view_layer
+    layer.update()
+    active = layer.objects.active
+    selected = list(bpy.context.selected_objects)
+    try:
+        invoke(op, shape, object_mode=True)
+        obj = layer.objects.active
+        if obj is None or obj == active:
+            raise RuntimeError(f"{op} did not create an object")
+        try:
+            obj.name = name
+            obj.data.name = obj.name
+            properties(obj, options)
+            return obj.name
+        except Exception:
+            data = obj.data
+            bpy.data.objects.remove(obj, do_unlink=True)
+            if data.users == 0:
+                bpy.data.batch_remove(ids=[data])
+            raise
+    finally:
+        for ob in bpy.context.selected_objects:
+            ob.select_set(False)
+        for ob in selected:
+            ob.select_set(True)
+        layer.objects.active = active
+
 
 def properties(owner, values):
     if not isinstance(values, dict):
@@ -56,7 +124,19 @@ def properties(owner, values):
         if not prop or prop.is_readonly:
             raise ValueError(f"{owner.bl_rna.identifier}.{key} is missing or read-only")
     for key, value in values.items():
-        setattr(owner, key, value)
+        set_property(owner, key, value)
+
+
+def set_property(owner, key, value):
+    prop = owner.bl_rna.properties[key]
+    if prop.type == 'POINTER':
+        if isinstance(value, str) and prop.fixed_type.identifier == "Object":
+            value = bpy.data.objects[value]
+        elif isinstance(value, dict) and value.keys() == {"$ref"}:
+            value = resolve(value["$ref"])
+    elif prop.type == 'ENUM' and prop.is_enum_flag and isinstance(value, list):
+        value = set(value)
+    setattr(owner, key, value)
 
 
 def add(kind, name, options):
@@ -71,14 +151,17 @@ def add(kind, name, options):
         raise ValueError("shape must be a JSON object")
     data = obj = None
     try:
-        if kind in PRIMITIVES:
-            factory, defaults = PRIMITIVES[kind]
-            if unknown := shape.keys() - defaults.keys():
-                raise ValueError(f"Unknown {kind} parameters: {sorted(unknown)}. Defaults: {defaults}")
+        if kind in PRIMITIVES or kind == "rounded_box":
             data = bpy.data.meshes.new(name)
             bm = bmesh.new()
             try:
-                getattr(bmesh.ops, factory)(bm, **(defaults | shape))
+                if kind == "rounded_box":
+                    rounded_box(bm, shape)
+                else:
+                    factory, defaults = PRIMITIVES[kind]
+                    if unknown := shape.keys() - defaults.keys():
+                        raise ValueError(f"Unknown {kind} parameters: {sorted(unknown)}. Defaults: {defaults}")
+                    getattr(bmesh.ops, factory)(bm, **(defaults | shape))
                 bm.to_mesh(data)
             finally:
                 bm.free()
@@ -94,7 +177,10 @@ def add(kind, name, options):
             data = bpy.data.lights.new(name, kind.upper())
             properties(data, shape)
         elif kind != "empty" or shape:
-            raise ValueError(f"Unknown kind or unsupported shape: {kind}")
+            op = primitive_operators().get(kind)
+            if op:
+                return operator_primitive(op, name, shape, options)
+            raise ValueError(f"Unknown kind or unsupported shape: {kind}. See help or ops primitive_")
         obj = bpy.data.objects.new(name, data)
         properties(obj, options)
         bpy.context.scene.collection.objects.link(obj)
@@ -224,11 +310,13 @@ def describe(name):
     return {"name": name, "description": rna.description, "ready": fn.poll(), "properties": props}
 
 
-def invoke(name, args):
+def invoke(name, args, *, object_mode=False):
     if not isinstance(args, dict):
         raise ValueError("Operator arguments must be a JSON object")
     fn, rna = operator(name)
     props = rna.properties
+    if object_mode and "enter_editmode" in props:
+        args = dict(args, enter_editmode=False)
     for key, value in args.items():
         prop = props.get(key)
         if prop is None or key == "rna_type":
@@ -274,7 +362,7 @@ def inspect_scene():
         "objects": [{"name": ob.name, "type": ob.type,
                      "position": list(ob.matrix_world.translation),
                      "dimensions": list(ob.dimensions),
-                     "world_bounds": world_bounds(ob) if ob.type in {'MESH', 'CURVE', 'FONT'} else None} for ob in scene.objects],
+                     "world_bounds": world_bounds(ob) if ob.type in {'MESH', 'CURVE', 'SURFACE', 'FONT'} else None} for ob in scene.objects],
     }
 
 
@@ -292,8 +380,8 @@ def validate():
             meshes += 1
             faces += len(mesh.polygons)
             vertices += len(mesh.vertices)
-            if not mesh.vertices or not mesh.polygons:
-                problems.append([ob.name, "empty mesh or no faces"])
+            if not mesh.vertices:
+                problems.append([ob.name, "empty mesh"])
             # Blender validates float attributes (including position) in native code.
             elif mesh.validate(clean_customdata=False):
                 problems.append([ob.name, "invalid topology or attributes"])
@@ -490,10 +578,12 @@ def dispatch(verb, args, scope, area=None):
     if verb in NAMED:
         return named(verb, args)
     if verb == "help":
-        return {"standalone": "probe file.blend",
+        return {"python": "blender.exe script.py [args ...]",
+                "standalone": "probe file.blend",
                 "cycles": "auto (default), scene (manual), cpu, optix, cuda, hip, metal, oneapi",
                 "version": bpy.app.version_string, "verbs": VERBS, "formats": sorted(FORMATS),
-                "shapes": {name: props for name, (_, props) in PRIMITIVES.items()},
+                "shapes": {name: props for name, (_, props) in PRIMITIVES.items()} | {"rounded_box": BOX_DEFAULTS},
+                "operator_shapes": primitive_operators(),
                 "other_kinds": ["empty", "mesh", "camera", "area", "sun", "spot", "point"],
                 "stream": {"id": 1, "cmd": "op", "args": ["mesh.primitive_cube_add", {"size": 2}]}}
     if verb == "new":
@@ -555,7 +645,7 @@ def dispatch(verb, args, scope, area=None):
         target = bpy.context.scene if path == "scene" else resolve(path)
         if prop not in target.bl_rna.properties:
             raise ValueError(f"Not an RNA property: {value}")
-        setattr(target, prop, args[1])
+        set_property(target, prop, args[1])
         return getattr(target, prop)
     if verb == "run":
         runpy.run_path(value, run_name="__main__")
@@ -629,10 +719,40 @@ def parse_chain(tokens):
     return commands
 
 
-def main(output_fd):
+def run_file(out):
+    from contextlib import redirect_stdout
+
+    script = sys.argv[1]
+    if not Path(script).is_file():
+        print(f"Cannot open Python file: {script}", file=sys.stderr)
+        return 2
+    argv, path = sys.argv, sys.path
+    try:
+        sys.argv = argv[1:]
+        sys.path = [str(Path(script).resolve().parent), *path]
+        with redirect_stdout(out):
+            runpy.run_path(script, run_name="__main__", init_globals={"bpy": bpy})
+    except SystemExit as exc:
+        if exc.code is None:
+            return 0
+        if isinstance(exc.code, int):
+            return exc.code
+        print(exc.code, file=sys.stderr)
+        return 1
+    except Exception:
+        traceback.print_exc()
+        return 1
+    finally:
+        sys.argv, sys.path = argv, path
+    return 0
+
+
+def main(output_fd, python_file=False):
     bpy.app.handlers.render_init.append(_before_render)
-    scope = {"bpy": bpy, "__name__": "__main__"}
     with os.fdopen(output_fd, "w", encoding="utf-8", newline="\n") as out:
+        if python_file:
+            return run_file(out)
+        scope = {"bpy": bpy, "__name__": "__main__"}
         if sys.argv[1:] == ["--stream"]:
             failed = False
             for line in sys.stdin.buffer:

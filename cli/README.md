@@ -3,6 +3,19 @@
 This fork starts Blender in background mode. On Windows use PowerShell 7 from the checkout.
 
 ```powershell
+.\install\blender.exe .\examples\panel.py
+.\install\blender.exe .\examples\panel.py "out\custom panel.blend"
+```
+
+Pass a trusted Python file as the first argument. [panel.py](../examples/panel.py) builds a rounded panel and saves it to `out/panel.blend` by default. Your script controls saving, exporting and rendering.
+
+The script runs as `__main__` in an empty scene with Blender's embedded Python. Import `bpy`, `bmesh`, `mathutils` and modules next to your script normally. The filename is `sys.argv[0]`. Every following argument belongs to the script, including flags and words like `save`. Calling `bpy.ops.render.render()` with Cycles triggers automatic device selection.
+
+Python `print()` writes directly to stdout. Blender logs and tracebacks go to stderr. A missing file exits with code 2, an uncaught exception exits with code 1 and `sys.exit(n)` returns the requested integer status.
+
+## Command chains and streams
+
+```powershell
 $b = '.\install\blender.exe'
 & $b help
 & $b script 'import bpy; print(bpy.app.version_string)'
@@ -21,7 +34,7 @@ Get-Content examples/scene.jsonl | & $b --stream
 
 * `script` executes trusted Python with bpy available and returns printed text in the JSON result. This is the closest match to execute_blender_code. Its Python namespace lasts one call.
 * `exec` and `eval` share variables within the same process. Both have bpy available. Use eval for a JSON value. Native and regular Python logs go to stderr. Import modules like bmesh and mathutils normally.
-* `run` executes a Python file as __main__. The legacy flags including `-b`, `-P`, `--python-expr` and animation rendering are also available as separate invocations.
+* Use `run` to execute a Python file inside a chain of verbs such as `run examples/car.py validate save out/car.blend`. The legacy flags including `-b`, `-P`, `--python-expr` and animation rendering are also available as separate invocations.
 * Each verb invocation starts in an empty factory scene. Chain multiple verbs to work on one scene. For an agent, keep a single `--stream` process open. Write one UTF-8 JSON object per line, flush and read one reply per line. Drain stderr concurrently or redirect it to a file. Close stdin to exit.
 * Use `new` to reset the scene. Both `new` and `open` reset the exec/eval namespace. Never retain Python references to deleted data. Use separate processes for independent jobs.
 * The process has the same file and code execution permissions as its caller. Use trusted input only. Saving and exporting can overwrite files. Neither the CLI nor the optional test bridge is a sandbox.
@@ -34,6 +47,20 @@ Get-Content examples/scene.jsonl | & $b --stream
 ```
 
 Commands report `ok`, plus `result` or `error`. Chains stop on error. Syntax errors exit 2 and execution errors exit 1. A stream continues after ordinary errors and exits 1 if any request failed. Changes before errors may persist.
+
+## Curves, surfaces and fillets
+
+`help` lists direct shape defaults under `shapes` and maps additional names to registered Blender operators under `operator_shapes`. For operator shapes, use `describe` to find options and pass them inside `shape`. Use Object Mode for named creation. The CLI restores the previous active object and selection. For intentional changes to an edit mesh, use `op`.
+
+```powershell
+& $b describe mesh.primitive_torus_add
+& $b add torus Rim '{"shape":{"major_radius":1,"minor_radius":0.15}}' validate
+& $b add bezier_curve Trim '{}' set 'data.objects["Trim"].data.bevel_depth' 0.02 inspect
+& $b add nurbs_surface Panel '{}' inspect
+& $b add rounded_box Panel '{"shape":{"size":[3,2,1],"radius":0.15,"segments":8}}' add cylinder Cut '{"shape":{"radius1":0.4,"radius2":0.4,"depth":2}}' modifier Panel BOOLEAN '{"operation":"DIFFERENCE","object":"Cut"}' validate
+```
+
+The rounded box bakes all three dimensions before beveling so the edge radius stays circular. For a custom curved panel, a continuous grid of vertices and faces can be supplied to `add mesh` or built with Python. Object pointer properties accept object names. Pointer properties can also refer to RNA paths using `{"$ref":"data.objects[\"Cut\"]"}`. Blender checks the target type. Mesh validation accepts wire circles and vertex-only meshes. It does not verify curve or surface shapes.
 
 ## Review and revise a scene
 
@@ -82,17 +109,38 @@ The benchmark-only MCP adapter exposes execute_blender_code. Scene inspection an
 
 ## Build
 
-Run `cli\build.cmd` in a Windows x64 checkout with Visual Studio C++ tools, Ninja, CMake, Git LFS, CUDA and the OptiX headers. The supplied build targets sm_120 on an RTX 5080. Change the CUDA architecture in the build script for other GPUs. From a fresh checkout, fetch the required assets and release libraries first.
+Use 64-bit Windows, Visual Studio with Desktop development with C++, Windows SDK and Ninja, CMake, Git LFS and PowerShell 7. A system Python 3.11+ runs packaging and black-box tests. The release configuration was tested with Visual Studio 2026. The default build retains the modeling tools and CPU Cycles, skipping NVIDIA kernel compilation and SDK setup. It does not need a separate installed Blender.
 
 ```powershell
-git lfs pull --include="assets/**,release/datafiles/**,release/windows/**,scripts/startup/**,examples/comparisons/**"
-$env:GIT_LFS_SKIP_SMUDGE = '1'
-git submodule update --init --checkout --depth 1 lib/windows_x64
-Remove-Item Env:GIT_LFS_SKIP_SMUDGE
-git -C lib/windows_x64 lfs pull --exclude="**/*.pdb,**/*_d.lib,**/*_d.dll,**/*_debug.lib,**/*_debug.dll,llvm/**/Debug/**"
-git clone --depth 1 --branch v9.1.0 https://github.com/NVIDIA/optix-dev.git out/optix
+# From the checkout or extracted BlenderCLR source ZIP
+.\cli\prepare.ps1
+$env:BLENDERCLR_JOBS = '8'
 .\cli\build.cmd
-py -3.12 checks/test_cli.py
+python checks/test_cli.py
 ```
 
-The build uses unity compilation, precompiled headers and 12 parallel jobs. When only the embedded command module changes, copy scripts/modules/_bl_cli.py to install/5.4/scripts/modules/ and restart the worker. See [measurements](BENCHMARK.md) for the timing breakdown.
+The builder uses Ninja, unity compilation and precompiled headers. It defaults to 12 jobs. Reduce the count on machines with limited memory. Keep the build directory between edits. Changing profiles reconfigures it. The Windows libraries are substantial even after excluding debug binaries. The ordinary checkout excludes large upstream test fixtures and comparison scenes through `.lfsconfig`. Fetch them explicitly with `git lfs pull --include="tests/**,examples/comparisons/**" --exclude=""` when needed.
+
+For the NVIDIA preview build, install a compatible CUDA toolkit (tested with 13.3). Preparation also downloads the tagged OptiX headers. Check NVIDIA's licensing terms for your environment. Set the target to match your CUDA architecture.
+
+```powershell
+.\cli\prepare.ps1 -Nvidia
+$env:BLENDERCLR_ARCH = 'sm_120'
+.\cli\build.cmd nvidia
+python checks/test_cli.py
+```
+
+### Fast edit loop
+
+If only the embedded Python commands have changed, reuse an extracted build of the same revision. No C++ build or library checkout is needed. Close any worker you intend to update first. Set the destination below to your extracted build.
+
+```powershell
+$runtime = Resolve-Path .\install
+Copy-Item scripts/modules/_bl_cli.py "$runtime/5.4/scripts/modules/_bl_cli.py"
+$env:BLENDERCLR_EXE = "$runtime/blender.exe"
+python checks/test_cli.py
+```
+
+### Release checks
+
+From a committed checkout, build the target profile and run the tests. Run `python cli/package.py v0.1.0` from the checkout to write the two ZIPs and SHA256SUMS.txt under out. Review the manifest, extract the Windows ZIP in a fresh folder, point BLENDERCLR_EXE at its executable and repeat the tests. Keep the source archive with the Windows download. See [distribution notes](../DISTRIBUTION.md) and [measurements](BENCHMARK.md).

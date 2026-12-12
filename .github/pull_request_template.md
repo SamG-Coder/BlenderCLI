@@ -1,4 +1,2 @@
-This repository is only used as a mirror. Blender development happens on projects.blender.org.
-
-To get started with contributing code, please see:
-https://developer.blender.org/docs/handbook/contributing/
+<!-- BlenderCLR, 2026-12-13 -->
+Describe the CLI change, supported platforms and tests run. Include an example invocation when changing command behavior.

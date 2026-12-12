@@ -1,3 +1,4 @@
+// Modified for BlenderCLR, 2026-12-12 to 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2023 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -668,6 +669,7 @@ static void print_help(bArgs *ba, bool all)
   PRINT("Usage: blender [args ...] [file] [args ...]\n");
   PRINT("\n");
 
+  PRINT("Python: blender script.py [script arguments ...]\n");
   PRINT("CLI: blender <verb> [arguments] ... | blender --stream\n");
   PRINT("Fast file index: blender probe file.blend\n");
   PRINT("Use 'blender help' for verbs. JSON goes to stdout and logs to stderr.\n\n");
@@ -2531,19 +2533,19 @@ int main_cli_probe(const int argc, const char **argv, const int output_fd)
 
 /* Run in the same execution context as -P, including the active scene and view layer.
  * Arguments stay in sys.argv. No command text is interpolated into Python code. */
-int main_cli_run(bContext *C, const int output_fd)
+int main_cli_run(bContext *C, const int output_fd, const bool python_file)
 {
 #  ifdef WITH_PYTHON
   const char *imports[] = {"_bl_cli", nullptr};
   char expr[64];
-  SNPRINTF(expr, "_bl_cli.main(%d)", output_fd);
+  SNPRINTF(expr, "_bl_cli.main(%d, %s)", output_fd, python_file ? "True" : "False");
   intptr_t status = EXIT_FAILURE;
   bool ok;
   BPY_CTX_SETUP(ok = BPY_run_string_as_intptr(C, imports, expr, nullptr, &status));
   return ok ? int(status) : EXIT_FAILURE;
 #  else
-  UNUSED_VARS(C, output_fd);
-  fprintf(stderr, "CLI verbs require Blender's embedded Python.\n");
+  UNUSED_VARS(C, output_fd, python_file);
+  fprintf(stderr, "The CLI requires Blender's embedded Python.\n");
   return EXIT_FAILURE;
 #  endif
 }

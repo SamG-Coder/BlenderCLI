@@ -1,3 +1,4 @@
+# Modified for BlenderCLR, 2026-12-12 to 2026-12-13. See DISTRIBUTION.md.
 # SPDX-FileCopyrightText: 2011-2022 Blender Foundation
 #
 # SPDX-License-Identifier: Apache-2.0

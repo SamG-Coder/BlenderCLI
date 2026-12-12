@@ -1,3 +1,4 @@
+# Modified for BlenderCLR, 2026-12-12 to 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2023 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -28,7 +29,7 @@ extern "C" {
  */
 void main_args_setup(struct bContext *C, struct bArgs *ba, bool all);
 /** Execute verb chains or a stream in Blender's embedded interpreter. */
-int main_cli_run(bContext *C, int output_fd);
+int main_cli_run(bContext *C, int output_fd, bool python_file);
 /** Read data-block names without evaluating the scene or starting Python. */
 int main_cli_probe(int argc, const char **argv, int output_fd);
 /**

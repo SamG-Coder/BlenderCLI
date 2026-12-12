@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Black-box tests against the installed CLI. Run with a system Python."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-EXE = ROOT / "install/blender.exe"
+EXE = Path(os.environ.get("BLENDERCLR_EXE", ROOT / "install/blender.exe")).resolve()
 
 
 def call(*argv, stdin=None, status=0):
@@ -28,6 +29,57 @@ def invoke(*args, stdin=None, status=0):
 
 
 class Commands(unittest.TestCase):
+    def test_registered_shapes(self):
+        ops = invoke("help")[0]["result"]["operator_shapes"]
+        for name in ("torus", "circle", "bezier_curve", "nurbs_surface", "quad_sphere"):
+            self.assertIn(name, ops)
+        args = [v for k in ops for v in ("add", k, k, "{}")]
+        results = invoke("add", "cube", "Keep", "{}", "select", "Keep", *args,
+                         "eval", "[x.name for x in bpy.context.selected_objects]",
+                         "eval", "bpy.context.object.name", "inspect", "validate")
+        self.assertEqual(results[-4]["result"], ["Keep"])
+        self.assertEqual(results[-3]["result"], "Keep")
+        objects = {o["name"]: o for o in results[-2]["result"]["objects"]}
+        self.assertEqual(set(objects), set(ops) | {"Keep"})
+        self.assertEqual(objects["bezier_curve"]["type"], "CURVE")
+        self.assertEqual(objects["nurbs_surface"]["type"], "SURFACE")
+        self.assertIsNotNone(objects["nurbs_surface"]["world_bounds"])
+
+    def test_named_primitive_failure(self):
+        actions = [
+            ("add", "cube", "Body", {}), ("select", "Body"),
+            ("add", "torus", "Bad", {"no_such_prop": 10}),
+            ("eval", "[len(bpy.data.meshes),bpy.context.object.name]"),
+            ("op", "object.mode_set", {"mode":"EDIT"}),
+            ("add", "torus", "WrongMode", {}),
+            ("op", "object.mode_set", {"mode":"OBJECT"}), ("validate",),
+        ]
+        data = "".join(json.dumps(dict(cmd=c, args=a))+"\n" for c,*a in actions)
+        lines = invoke("--stream", stdin=data.encode(), status=1)
+        self.assertEqual([i for i,m in enumerate(lines) if not m["ok"]], [2,5])
+        self.assertEqual(lines[3]["result"], [1,"Body"])
+        self.assertEqual(lines[-1]["result"]["vertices"], 8)
+
+    def test_curved_primitives_and_references(self):
+        wing = invoke("add", "rounded_box", "Wing",
+                      '{"shape":{"size":[3,2,1],"radius":0.25,"segments":10}}',
+                      "inspect", "validate")
+        self.assertEqual(wing[-2]["result"]["objects"][0]["dimensions"], [3,2,1])
+        self.assertGreater(wing[-1]["result"]["vertices"], 100)
+        invoke("add","rounded_box","Bad",'{"shape":{"radius":4}}',status=1)
+        ring = invoke("add", "circle", "Ring", "{}", "validate")[-1]["result"]
+        self.assertEqual(ring["faces"], 0)
+        self.assertGreater(ring["vertices"], 0)
+        result = invoke("add", "cube", "Panel", "{}", "add", "cylinder", "Cut",
+                        '{"shape":{"depth":4,"radius1":0.4,"radius2":0.4}}',
+                        "validate", "modifier", "Panel", "BOOLEAN",
+                        '{"operation":"DIFFERENCE","object":"Cut"}', "validate",
+                        "add", "empty", "Anchor", "{}", "edit", "Panel",
+                        json.dumps({"parent":{"$ref":'data.objects["Anchor"]'}}),
+                        "get", 'data.objects["Panel"].parent')
+        self.assertEqual(result[-1]["result"], "Anchor")
+        self.assertGreater(result[4]["result"]["faces"], result[2]["result"]["faces"])
+
     def test_bulk_shading(self):
         code = """mesh = bpy.data.meshes.new('test')
 mesh.shade_flat()
@@ -218,13 +270,60 @@ assert not _bl_cli._device_cache
             self.assertFalse(path.exists())
             invoke("open", path, status=1)
 
+    def test_python_filename(self):
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(folder) / "coupé test.py"
+            script.with_name("panel_helper.py").write_text("size = 3\n", encoding="utf-8")
+            script.write_text(
+                "import bpy, json, sys, panel_helper\n"
+                "if __name__ == '__main__':\n"
+                "    assert bpy.app.background and not bpy.data.objects\n"
+                "    bpy.ops.mesh.primitive_cube_add(size=panel_helper.size)\n"
+                "    print(json.dumps([sys.argv, __file__, bpy.context.object.dimensions.x]))\n",
+                encoding="utf-8")
+            args = ["--help", "-2.5", "two words", "--stream", "save", "other.py"]
+            p = call(script, *args)
+            self.assertEqual(json.loads(p.stdout), [[str(script), *args], str(script), 3])
+
+    def test_python_filename_exit_codes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(folder) / "fail.py"
+            self.assertIn(b"fail.py", call(script, status=2).stderr)
+            script.write_text("raise SystemExit(7)\n", encoding="utf-8")
+            self.assertEqual(call(script, status=7).stdout, b"")
+            script.write_text("raise ValueError('expected')\n", encoding="utf-8")
+            p = call(script, status=1)
+            self.assertEqual(p.stdout, b"")
+            self.assertIn(b"fail.py", p.stderr)
+            self.assertIn(b"ValueError: expected", p.stderr)
+
+    def test_python_filename_render(self):
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(folder) / "render.py"
+            script.write_text(
+                "import bpy\n"
+                "s = bpy.context.scene\n"
+                "bpy.ops.object.camera_add()\n"
+                "s.camera = bpy.context.object\n"
+                "s.render.engine = 'CYCLES'\n"
+                "s.render.resolution_x = s.render.resolution_y = 32\n"
+                "s.cycles.samples = 1\n"
+                "assert 'FINISHED' in bpy.ops.render.render()\n"
+                "print(s.cycles.device, s.render.use_persistent_data)\n",
+                encoding="utf-8")
+            p = call(script)
+            self.assertIn(p.stdout.strip(), (b"GPU True", b"CPU True"))
+            self.assertIn(b"Cycles ", p.stderr)
+
     def test_python_and_legacy_flags(self):
         lines = invoke("exec", "print('this is a log'); x = 7", "eval", "x * 6")
         self.assertEqual(lines[-1]["result"], 42)
         p = call("-b", "--factory-startup", "--python-expr",
                  "import bpy; print('BG', bpy.app.background, len(bpy.data.objects))")
         self.assertIn(b"BG True 3", p.stdout)
-        self.assertIn(b"--stream", call("--help").stdout)
+        help_text = call("--help").stdout
+        self.assertIn(b"--stream", help_text)
+        self.assertIn(b"script.py", help_text)
         call("--factory-startup", "--python-exit-code", "7", "--python-expr",
              "raise ValueError('expected')", status=7)
 

@@ -2,7 +2,9 @@ Blender uses the GNU General Public License, which describes the rights
 to distribute or change the code. 
 
 Please read this file for the full license.
-doc/license/GPL-license.txt
+LICENSE (GNU GPL version 3, for the combined BlenderCLR distribution)
+Individual source notices and third-party terms are retained. See DISTRIBUTION.md.
+doc/license/GPL-license.txt (GNU GPL version 2, for files where applicable)
 
 Apart from the GNU GPL, Blender is not available under other licenses.
 

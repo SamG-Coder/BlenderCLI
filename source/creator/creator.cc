@@ -1,3 +1,4 @@
+// Modified for BlenderCLR, 2026-12-12 to 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2001-2002 NaN Holding BV. All rights reserved.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -399,10 +400,10 @@ int main(int argc,
 #endif
 
 #ifndef WITH_PYTHON_MODULE
-  /* A bare verb owns the entire command line, including strings that happen to
-   * look like Blender options. Preserve legacy flag and file invocation. */
+  /* A script or bare verb owns all following arguments, even Blender flags. */
+  const bool python_file = argc > 1 && argv[1][0] != '-' && BLI_path_extension_check(argv[1], ".py");
   const bool cli = argc > 1 &&
-                   (STREQ(argv[1], "--stream") ||
+                   (python_file || STREQ(argv[1], "--stream") ||
                     (argv[1][0] && strspn(argv[1], "abcdefghijklmnopqrstuvwxyz") == strlen(argv[1])));
   int output_fd = -1;
   if (cli) {
@@ -635,7 +636,7 @@ int main(int argc,
 #ifndef WITH_PYTHON_MODULE
   int cli_status = EXIT_SUCCESS;
   if (cli) {
-    cli_status = main_cli_run(C, output_fd);
+    cli_status = main_cli_run(C, output_fd, python_file);
   }
   else {
     BLI_args_parse(ba, ARG_PASS_FINAL, main_args_handle_load_file, C);

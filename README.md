@@ -1,47 +1,66 @@
+<img src="cli/BlenderCLR.png" width="88" alt="BlenderCLR terminal cube">
+
 # BlenderCLR
 
-BlenderCLR is a headless Blender fork for command-line modeling and rendering. Use a one-shot command or keep a JSON Lines worker alive across edits, previews and renders.
+Run Blender Python from a terminal, build scenes in a command chain, or keep one process alive for an agent. BlenderCLR is an independent Windows x64 fork of [Blender 5.4 Alpha](https://projects.blender.org/blender/blender/commit/233c5ae4e04cfa9c524bfba48445c7da0dc79cd1). It starts headless and uses Blender's own data, modifiers, exporters and Cycles renderer.
 
-[Build and use the CLI](cli/README.md) · [Performance tests](cli/BENCHMARK.md) · [Cycles and hardware selection](cli/CYCLES.md) · [Vehicle comparisons](examples/comparisons/README.md)
+**[Download the Windows build and matching source](https://github.com/SamG-Coder/BlenderCLR/releases)** Â· [Command guide](cli/README.md) Â· [Licenses and source](DISTRIBUTION.md)
 
-![Coupe modeled through the direct CLI](examples/comparisons/challenge/direct/final.png)
+## Run in a minute
 
-After building, try these commands in PowerShell 7 from the checkout.
+Extract the entire Windows ZIP into a writable folder. Open PowerShell 7 there. No clone, standalone Python, CUDA toolkit or MCP server is required. Use a current Vulkan-capable graphics driver for GPU features. This is an unsigned preview build.
 
 ```powershell
-$b = '.\install\blender.exe'
-& $b help
-& $b run examples/car.py validate save out/car.blend preview out/draft.png
-& $b open out/car.blend render out/final.png
-Get-Content examples/scene.jsonl | & $b --stream
+.\blender.exe help
+.\blender.exe examples\panel.py "out\my panel.blend"
+.\blender.exe probe "out\my panel.blend"
+.\blender.exe open "out\my panel.blend" validate export out/panel.glb
 ```
 
-The first Cycles render selects a compatible device. Use `cycles scene` before rendering to preserve manual settings. The worker runs trusted Python with the caller's permissions. Keep the input private.
+Put a trusted Python filename first. All subsequent arguments are passed to the script. It runs as `__main__` with access to `bpy`, `bmesh` and `mathutils`. [Read the panel script](examples/panel.py) for a small example. Direct scripts control their own output. Other commands return JSON.
 
-## Source
+```powershell
+# Use one scene for an entire chain.
+.\blender.exe run examples/car.py validate save out/car.blend preview out/draft.png
+.\blender.exe open out/car.blend render out/final.png
+.\blender.exe open out/car.blend cycles cpu render out/cpu.png
 
-The initial source snapshot is [Blender 5.4 Alpha at 233c5ae4](https://projects.blender.org/blender/blender/commit/233c5ae4e04cfa9c524bfba48445c7da0dc79cd1). The fork currently targets Windows x64. It retains Blender's core data and rendering systems. Interactive desktop tools and add-ons that require a window can be unavailable. The upstream resources below describe Blender.
+# Inspect operators and build a rounded panel directly.
+.\blender.exe describe mesh.primitive_torus_add
+.\blender.exe add rounded_box Panel '{"shape":{"size":[3,2,1],"radius":0.25,"segments":16}}' validate save out/rounded.blend
 
-Project Pages
--------------
+# Reuse the same process and scene for multiple requests.
+Get-Content examples/scene.jsonl | .\blender.exe --stream
+```
 
-- [Main Website](https://www.blender.org)
-- [Reference Manual](https://docs.blender.org/manual/en/latest/index.html)
-- [User Community](https://www.blender.org/community/)
+For interactive agents, send a UTF-8 JSON object per line to stdin, flush, and read one reply from stdout. Drain stderr separately. Close stdin to finish. Each reply includes `ok`. Check it before using the result. A normal script error exits 1. A missing direct script exits 2. A stream can continue after a failed request.
 
-Development
------------
+```jsonl
+{"id":1,"cmd":"exec","args":["import bpy; bpy.ops.mesh.primitive_cube_add(size=2)"]}
+{"id":2,"cmd":"eval","args":["bpy.context.object.name"]}
+{"id":3,"cmd":"save","args":["out/cube.blend"]}
+```
 
-- [Build Instructions](https://developer.blender.org/docs/handbook/building_blender/)
-- [Code Review & Bug Tracker](https://projects.blender.org)
-- [Developer Forum](https://devtalk.blender.org)
-- [Developer Documentation](https://developer.blender.org/docs/)
+**Treat commands as local code execution.** Use trusted scripts and input. A worker can read, change or overwrite files with your permissions. This release has no sandbox or network listener.
 
+## What to expect
 
-License
--------
+- Automatic Cycles setup runs on the first render. Use `cycles scene` to keep a scene's device settings. The Windows preview includes OptiX and CUDA kernels targeting sm_120. Other devices can use CPU rendering. See [device selection](cli/CYCLES.md).
+- Desktop windows, mouse-driven tools and modal workflows are unavailable. Some add-ons require a GUI. This fork is based on development code. Keep backups of production files.
+- The [benchmark notes](cli/BENCHMARK.md) distinguish cold start, command latency and rendering. No city, vehicle fleet or third-party bridge installation is needed.
 
-Blender as a whole is licensed under the GNU General Public License, Version 3.
-Individual files may have a different but compatible license.
+## Build or edit
 
-See [blender.org/about/license](https://www.blender.org/about/license) for details.
+For a small checkout, skip automatic LFS downloads. Run the preparation step only when compiling. It fetches the required data and the pinned Windows libraries. The C++ build still compiles Blender and needs substantial RAM, disk space and time.
+
+```powershell
+$env:GIT_LFS_SKIP_SMUDGE = '1'
+git clone --depth 1 --single-branch https://github.com/SamG-Coder/BlenderCLR.git
+Remove-Item Env:GIT_LFS_SKIP_SMUDGE
+Set-Location BlenderCLR
+.\cli\prepare.ps1
+.\cli\build.cmd
+.\install\blender.exe examples/panel.py
+```
+
+See [build requirements, the optional NVIDIA build and faster Python-only edits](cli/README.md#build). The combined program is distributed under [GNU GPL v3](LICENSE). Individual components retain [their respective terms](https://github.com/SamG-Coder/BlenderCLR/blob/main/release/license/license.md). BlenderCLR is independent of the Blender Foundation.
