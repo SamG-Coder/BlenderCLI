@@ -52,5 +52,5 @@ def bench(root, name):
 
 
 if __name__ == "__main__":
-    import sys
-    bench(Path(__file__).resolve().parents[1], sys.argv[1] if len(sys.argv)>1 else "challenge")
+    from case_files import case_dir
+    bench(Path(__file__).resolve().parents[1], case_dir().name)

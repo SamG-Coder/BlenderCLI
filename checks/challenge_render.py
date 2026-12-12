@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Time each final scene in its original Blender build and in a fresh CLI worker."""
 import json
-from pathlib import Path
 from statistics import median
 import os
 import subprocess
 import time
 
-root = Path(__file__).resolve().parents[1]
-folder = root / "out/challenge"
+from case_files import case_dir, root
+
+folder = case_dir()
 clock = time.perf_counter
 
 

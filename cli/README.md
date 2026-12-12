@@ -82,12 +82,12 @@ The benchmark-only MCP adapter exposes execute_blender_code. Scene inspection an
 
 ## Build
 
-This checkout already has dependencies and an installed executable. Run `cli\build.cmd` in a Windows x64 checkout with Visual Studio C++ tools, Ninja, CMake, Git LFS, CUDA and the OptiX headers. The supplied build targets sm_120 on an RTX 5080. Change the CUDA architecture in the build script for other GPUs. From a fresh checkout, fetch the required assets and release libraries first.
+Run `cli\build.cmd` in a Windows x64 checkout with Visual Studio C++ tools, Ninja, CMake, Git LFS, CUDA and the OptiX headers. The supplied build targets sm_120 on an RTX 5080. Change the CUDA architecture in the build script for other GPUs. From a fresh checkout, fetch the required assets and release libraries first.
 
 ```powershell
-git lfs pull --include="assets/**,release/datafiles/**,release/windows/**,scripts/startup/**"
+git lfs pull --include="assets/**,release/datafiles/**,release/windows/**,scripts/startup/**,examples/comparisons/**"
 $env:GIT_LFS_SKIP_SMUDGE = '1'
-git submodule update --init --depth 1 lib/windows_x64
+git submodule update --init --checkout --depth 1 lib/windows_x64
 Remove-Item Env:GIT_LFS_SKIP_SMUDGE
 git -C lib/windows_x64 lfs pull --exclude="**/*.pdb,**/*_d.lib,**/*_d.dll,**/*_debug.lib,**/*_debug.dll,llvm/**/Debug/**"
 git clone --depth 1 --branch v9.1.0 https://github.com/NVIDIA/optix-dev.git out/optix

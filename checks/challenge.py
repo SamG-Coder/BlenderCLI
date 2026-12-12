@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Rebuild both independent car scripts in both applications, one process at a time."""
-from pathlib import Path
 from statistics import median
 import subprocess
 import os
 import json
 import time
 
-root = Path(__file__).resolve().parents[1]
-folder = root / "out/challenge"
+from case_files import case_dir, root
+
+folder = case_dir()
 stock = os.getenv("STOCK_BLENDER", "D:/Blender/blender.exe")
 commands = {
     "normal": [stock, "-b", "--factory-startup", "--python-exit-code", "1", "-P"],

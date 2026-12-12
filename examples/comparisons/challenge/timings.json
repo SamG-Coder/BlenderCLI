@@ -1,0 +1,85 @@
+{
+  "normal-on-normal": {
+    "metadata": {
+      "build_ms": 798.742,
+      "version": "5.2.1 LTS",
+      "objects": 436,
+      "meshes": 188,
+      "hidden": [
+        "Floor",
+        "Studio sweep",
+        "Flag",
+        "Flag.001",
+        "Flag.002"
+      ]
+    },
+    "build": [
+      824.43,
+      785.705,
+      829.86
+    ],
+    "lifetime": [
+      1280.068,
+      1260.847,
+      1314.507
+    ]
+  },
+  "normal-on-direct": {
+    "metadata": {
+      "build_ms": 779.084,
+      "version": "5.4.0 Alpha",
+      "objects": 436,
+      "meshes": 188
+    },
+    "build": [
+      800.02,
+      797.067,
+      789.629
+    ],
+    "lifetime": [
+      1133.923,
+      1140.343,
+      1128.04
+    ]
+  },
+  "direct-on-normal": {
+    "metadata": {
+      "build_ms": 1297.357,
+      "version": "5.2.1 LTS",
+      "objects": 906,
+      "meshes": 575
+    },
+    "build": [
+      1290.668,
+      1318.336,
+      1285.079
+    ],
+    "lifetime": [
+      1761.501,
+      1801.386,
+      1758.289
+    ]
+  },
+  "direct-on-direct": {
+    "metadata": {
+      "build_ms": 1312.905,
+      "version": "5.4.0 Alpha",
+      "objects": 906,
+      "meshes": 575,
+      "hidden": [
+        "Floor",
+        "Backdrop"
+      ]
+    },
+    "build": [
+      1332.728,
+      1347.954,
+      1329.477
+    ],
+    "lifetime": [
+      1677.929,
+      1705.533,
+      1693.097
+    ]
+  }
+}

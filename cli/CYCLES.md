@@ -36,7 +36,7 @@ The profile script requires OptiX and explicitly controls the device. The worker
 
 ## Independent modeling challenge
 
-Two independent sessions received the same generated reference image. The direct session used the BlenderCLR fork of Blender 5.4 Alpha. The other used stock Blender 5.2.1 LTS in background mode with Python. Both sessions used 1536 × 1024 Cycles CPU, 16 samples and denoising for their final images. Neither used MCP. Open [the comparison viewer](../out/challenge/index.html) locally.
+Two independent sessions received the same generated reference image. The direct session used the BlenderCLR fork of Blender 5.4 Alpha. The other used stock Blender 5.2.1 LTS in background mode with Python. Both sessions used 1536 × 1024 Cycles CPU, 16 samples and denoising for their final images. Neither used MCP. Open [the comparison viewer](../examples/comparisons/challenge/index.html) locally.
 
 | Measure | Direct CLI session | Normal Blender session |
 |---|---:|---:|
@@ -73,4 +73,4 @@ For each saved scene the baseline is one timed CPU render in its originating app
 
 The same CPU renders repeated with identical pixels. The GPU advantage primarily reflects device selection and data reuse. Stock Blender can also use GPU rendering when configured. No general rendering advantage over hardware-matched stock Blender was established.
 
-Run checks/challenge.py, checks/challenge_score.py and checks/challenge_render.py from the root to reproduce these comparisons with the local out/challenge assets. The score script requires NumPy and Pillow. Source images, both .blend files, the two model scripts, the additional optimized script and raw timings are under out/challenge.
+Run checks/challenge.py, checks/challenge_score.py and checks/challenge_render.py from the root to reproduce these comparisons with the local out/challenge assets. The scripts copy the example inputs to out/challenge if needed. The score script requires NumPy and Pillow. Source images, both .blend files, the two model scripts, the additional optimized script and raw timings are under out/challenge.
