@@ -48,6 +48,16 @@ Get-Content examples/scene.jsonl | & $b --stream
 
 Commands report `ok`, plus `result` or `error`. Chains stop on error. Syntax errors exit 2 and execution errors exit 1. A stream continues after ordinary errors and exits 1 if any request failed. Changes before errors may persist.
 
+## Procedural modelling
+
+Use [the shape command guide](SHAPES.md) for lofts, patches, tangent guides, landmark fitting, section measurements, topology checks and independent head generation. See [the modelling review](MODELLING_REVIEW.md) for what the checks can detect.
+
+```powershell
+& $b shape help
+& $b human help
+& $b human head '{"seed":4}' shape audit '{"name":"Head","intersections":true}' save out/head.blend
+```
+
 ## Curves, surfaces and fillets
 
 `help` lists direct shape defaults under `shapes` and maps additional names to registered Blender operators under `operator_shapes`. For operator shapes, use `describe` to find options and pass them inside `shape`. Use Object Mode for named creation. The CLI restores the previous active object and selection. For intentional changes to an edit mesh, use `op`.
@@ -116,7 +126,7 @@ Use 64-bit Windows, Visual Studio with Desktop development with C++, Windows SDK
 .\cli\prepare.ps1
 $env:BLENDERCLI_JOBS = '8'
 .\cli\build.cmd
-python checks/test_cli.py
+python -m unittest discover -s checks -p "test*.py"
 ```
 
 The builder uses Ninja, unity compilation and precompiled headers. It defaults to 12 jobs. Reduce the count on machines with limited memory. Keep the build directory between edits. Changing profiles reconfigures it. The Windows libraries are substantial even after excluding debug binaries. The ordinary checkout excludes large upstream test fixtures and comparison scenes through `.lfsconfig`. Fetch them explicitly with `git lfs pull --include="tests/**,examples/comparisons/**" --exclude=""` when needed.
@@ -127,7 +137,7 @@ For the NVIDIA preview build, install a compatible CUDA toolkit (tested with 13.
 .\cli\prepare.ps1 -Nvidia
 $env:BLENDERCLI_ARCH = 'sm_120'
 .\cli\build.cmd nvidia
-python checks/test_cli.py
+python -m unittest discover -s checks -p "test*.py"
 ```
 
 ### Fast edit loop
@@ -137,8 +147,9 @@ If only the embedded Python commands have changed, reuse an extracted build of t
 ```powershell
 $runtime = Resolve-Path .\install
 Copy-Item scripts/modules/_bl_cli.py "$runtime/5.4/scripts/modules/_bl_cli.py"
+Copy-Item -Recurse -Force scripts/modules/bl_shape "$runtime/5.4/scripts/modules/"
 $env:BLENDERCLI_EXE = "$runtime/blender.exe"
-python checks/test_cli.py
+python -m unittest discover -s checks -p "test*.py"
 ```
 
 ### Release checks

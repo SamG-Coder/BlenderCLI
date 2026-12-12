@@ -1,0 +1,84 @@
+# Shape construction in BlenderCLI
+
+The `human` and `shape` commands run in Blender's embedded Python with its bundled NumPy. Everything starts from coordinates. There are no downloaded models, vendor libraries, reference photos, trained weights or editor sessions. Use PowerShell 7 in the installed folder or point `$b` at the installed executable.
+
+## Make a head
+
+```powershell
+$b = '.\blender.exe'
+& $b human help
+& $b human head validate save out/head.blend
+& $b human head '{"seed":17,"shape":{"jaw_width":0.3,"nose_projection":-0.1}}' shape audit '{"name":"Head","intersections":true}' save out/study.blend
+& $b open out/study.blend shape gap '{"source":"Head","target":"Head.Eye.L"}'
+& $b open out/study.blend shape section '{"name":"Head","axis":"Z","at":[-0.09,-0.066,0,0.025]}'
+& $b examples/shape_study.py out/clay 17
+```
+
+The last example builds a new seed-17 head and writes the editable scene, three real Cycles views and a wireframe detail. Omit the seed for the default model. The wireframe modifier only exists during the detail render.
+
+Coordinates are in metres, with Z up, the face looking along negative Y and the eye line at Z zero. The default `Head` is a closed mesh from crown through neck. Its groups identify both orbital regions, the lips, ears and neck. `Head.Eye.L` and `Head.Eye.R` are separate closed meshes parented to the head. Set `name` to build another character without a naming collision. The head stores the resolved JSON parameters as the `shape_parameters` custom property. These are construction inputs. Editing the stored string alone does not regenerate a mesh.
+
+Pass shape values in [-1, 1]. A missing seed starts at zero for each control. A nonnegative integer seed varies each control within [-0.75, 0.75]. Explicit shape values take precedence.
+
+| Region | Controls |
+|---|---|
+| Silhouette | `skull_width`, `jaw_width`, `chin_depth`, `cheek_volume` |
+| Eyes | `brow`, `eye_spacing`, `eye_opening` |
+| Nose | `nose_projection`, `bridge_width` |
+| Mouth | `mouth_width`, `lip_volume` |
+| Other | `ear_flare`, `asymmetry` |
+
+This is a static form study. The lids wrap solid eyeballs. The lips meet at a recessed seam. There is no mouth interior, teeth, tear film, hair, full body, production skin, UV layout or rig. The face has a deliberate underlying structure. Different seeds share its connectivity and will still look related. See [the geometry review](MODELLING_REVIEW.md).
+
+## Use the general shape tools
+
+`shape help` prints an executable example for each action. A shape action accepts one JSON object. A mesh is created in the current scene without needing a selection. All measurement commands use the evaluated mesh in world coordinates.
+
+| Action | Inputs and result |
+|---|---|
+| `loft` | Increasing cross sections `[z, x_radius, y_min, y_max]` with optional fifth column `x_center` on every row. Shape-preserving cubic interpolation controls the centre and positive radii. `segments` controls angular resolution and `steps` controls subdivisions per interval. `exponent` 2 gives ellipses, larger values give flatter sides. `cap` accepts true, false or `"quads"` for convex sections with even segment counts. |
+| `patch` | Four rails named `bottom`, `top`, `left`, `right`. Specify 3D points left to right along rows and bottom to top along columns. Corners must match. Chord lengths parameterize each rail. A Coons patch combines the four sampled boundaries. `u` and `v` set face counts. |
+| `blend` | Join paired 3D rails `start` and `end`. Optional `before` and `after` guides set the transverse tangent directions. Each row has the same number of points. `steps`, `tension` and `closed` control the Hermite strip. The strip is its own mesh. Matching positions do not automatically weld adjacent objects. |
+| `fit` | Fit existing independent meshes in `objects` from world-space `source` landmarks to `target` landmarks. Use `radius` for the distance of influence, `pins` for fixed positions and `mirror` for reflection across world X zero. This directly edits mesh positions. Use Object Mode and single-user meshes without shape keys. |
+| `section` | Slice `name` perpendicular to `axis` X, Y or Z at each value in `at`. Reports projected bounds, spans and summed intersection length. Lower-inclusive and upper-exclusive handling avoids counting coplanar edges twice. Disjoint loops contribute to one total length. |
+| `audit` | Count components, wire edges, open boundaries, inconsistent winding, overfull edges, degenerate triangles, face sizes and edge-length percentiles. Signed volume is available for closed, consistently oriented faces. Set `intersections` to true to check nonadjacent triangles with a bounding volume hierarchy. |
+| `gap` | Report distances from source vertices to the target surface and intersecting triangle pairs. Reverse the arguments to sample the other direction. This is a sampled diagnostic. It does not compute a guaranteed minimum clearance or certify that neither solid encloses the other. |
+
+### Example outside character modelling
+
+```powershell
+& $b shape loft '{"name":"Housing","sections":[[0,0.40,-0.30,0.30],[0.15,0.42,-0.32,0.32],[0.45,0.34,-0.22,0.22]],"segments":64,"exponent":3.6,"cap":"quads"}' shape section '{"name":"Housing","at":[0.08,0.25]}' shape audit '{"name":"Housing","intersections":true}' save out/housing.blend
+& $b open out/housing.blend shape fit '{"objects":["Housing"],"source":[[0.42,0,0.15]],"target":[[0.45,0,0.15]],"pins":[[0.40,0,0]],"radius":0.24,"mirror":true}' shape audit '{"name":"Housing","intersections":true}' save out/wider.blend
+```
+
+The fitting field uses the compact Wendland kernel `max(1-r,0)^4 (4r+1)` with distance normalized by the influence radius. Each point is fixed outside all supports. The solver rejects conflicting constraints, poorly conditioned systems and sampled local collapse. A passing determinant test is local. Inspect the final topology and clearances, especially with skinning or modifiers. Store a checkpoint before exploratory edits.
+
+### Python and persistent workers
+
+```python
+from bl_shape import make_mesh, loft, fit
+from bl_shape.audit import measure
+from bl_shape.head import head
+
+xyz, faces = loft([[0, 1, -1, 1], [2, 0.8, -1, 0.7]], cap="quads")
+make_mesh("Hull", xyz, faces)
+fit(["Hull"], [[1, 0, 0]], [[1.1, 0, 0]], radius=1, mirror=True)
+print(measure("Hull", intersections=True))
+print(head(name="Study", seed=4, shape={"brow":0.2}))
+```
+
+```jsonl
+{"id":1,"cmd":"human","args":["head",{"seed":17}]}
+{"id":2,"cmd":"shape","args":["audit",{"name":"Head","intersections":true}]}
+{"id":3,"cmd":"shape","args":["gap",{"source":"Head","target":"Head.Eye.L"}]}
+{"id":4,"cmd":"save","args":["out/character.blend"]}
+```
+
+## Reproduce the checks
+
+From the source tree with the matching installed build, run these commands. The sweep runs inside Blender. It hashes the polygon vertex order, checks the closed head and tests eye crossings for every sample.
+
+```powershell
+python -m unittest discover -s checks -p "test*.py"
+.\install\blender.exe checks/shape_sweep.py out/shape/sweep.json 64
+```

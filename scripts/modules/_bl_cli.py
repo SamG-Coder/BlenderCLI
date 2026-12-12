@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Command mode for Blender's embedded Python. No socket, add-on or second process."""
 import json
+import math
 import os
 from pathlib import Path
 import runpy
@@ -10,10 +11,11 @@ import traceback
 
 import bpy
 
-# Every operation has a fixed arity so JSON values, negative numbers and file
-# names never need to be scanned for option delimiters.
+# Fixed arity keeps negative numbers and filenames unambiguous. The two
+# modelling groups also accept a bare help action or an options-free head.
 VERBS = {
     "help": "", "new": "", "open": "file", "save": "file",
+    "shape": "action json", "human": "action json",
     "inspect": "", "validate": "", "frame": "number",
     "select": "name", "get": "rna_path", "set": "rna_path json",
     "ops": "filter", "describe": "operator", "op": "operator json",
@@ -116,15 +118,33 @@ def operator_primitive(op, name, shape, options):
         layer.objects.active = active
 
 
-def properties(owner, values):
+def properties(owner, values, *, restore=False):
     if not isinstance(values, dict):
         raise ValueError("Expected a JSON object of RNA properties")
     for key in values:
         prop = owner.bl_rna.properties.get(key)
         if not prop or prop.is_readonly:
             raise ValueError(f"{owner.bl_rna.identifier}.{key} is missing or read-only")
-    for key, value in values.items():
-        set_property(owner, key, value)
+    previous = []
+    try:
+        for key, value in values.items():
+            if restore:
+                prop = owner.bl_rna.properties[key]
+                old = getattr(owner, key)
+                if getattr(prop, 'is_array', False):
+                    # Mathutils vectors reference live RNA storage. Snapshot their values.
+                    old = old.copy() if hasattr(old, 'copy') else tuple(old)
+                if key == 'name' and (not isinstance(value, str) or not value or
+                                      len(value.encode()) > 63 or
+                                      (value != owner.name and value in bpy.data.objects)):
+                    raise ValueError("Expected a new object name of 1..63 UTF-8 bytes")
+            set_property(owner, key, value)
+            if restore:
+                previous.append((key, old))
+    except Exception:
+        for key, old in reversed(previous):
+            setattr(owner, key, old)
+        raise
 
 
 def set_property(owner, key, value):
@@ -143,8 +163,10 @@ def add(kind, name, options):
     import bmesh
     if not isinstance(options, dict):
         raise ValueError("add requires a JSON object")
-    if not name or name in bpy.data.objects:
+    if not isinstance(name, str) or not name or name in bpy.data.objects or len(name.encode()) > 63:
         raise ValueError(f"Expected a new object name, got {name!r}")
+    if "name" in options:
+        raise ValueError("Use the name argument to add. Rename existing objects with edit.")
     options = options.copy()
     shape = options.pop("shape", {})
     if not isinstance(shape, dict):
@@ -226,7 +248,7 @@ def named(verb, args):
             raise
         return names
     if verb == "edit":
-        properties(obj, args[1])
+        properties(obj, args[1], restore=True)
         return obj.name
     if verb == "remove":
         bpy.data.objects.remove(obj, do_unlink=True)
@@ -571,15 +593,21 @@ def file_action(verb, path):
 def dispatch(verb, args, scope, area=None):
     if verb not in VERBS:
         raise ValueError(f"Unknown verb {verb!r}. Use help for syntax.")
+    if (verb in ("shape", "human") and args == ["help"]) or (verb == "human" and args == ["head"]):
+        args = [args[0], {}]
     if not isinstance(args, list) or len(args) != len(VERBS[verb].split()):
         raise ValueError(f"Expected {verb} {VERBS[verb]}")
     if area is not None and verb != "op":
         raise ValueError("area is only supported for op")
+    if verb in ("shape", "human"):
+        from bl_shape import command
+        return command(verb, *args)
     if verb in NAMED:
         return named(verb, args)
     if verb == "help":
         return {"python": "blender.exe script.py [args ...]",
                 "standalone": "probe file.blend",
+                "modelling": ["shape help", "human help"],
                 "cycles": "auto (default), scene (manual), cpu, optix, cuda, hip, metal, oneapi",
                 "version": bpy.app.version_string, "verbs": VERBS, "formats": sorted(FORMATS),
                 "shapes": {name: props for name, (_, props) in PRIMITIVES.items()} | {"rounded_box": BOX_DEFAULTS},
@@ -673,11 +701,24 @@ def serialize(value):
     return list(value)
 
 
+def parse_number(value):
+    # JSON permits exponents large enough to overflow float coordinates.
+    # Reject them before a malformed request can mutate the current scene.
+    number = float(value)
+    if not math.isfinite(number) or abs(number) > 3.4028234663852886e38:
+        raise ValueError("Number outside Blender's finite float range")
+    return number
+
+
+def parse_json(value):
+    return json.loads(value, parse_float=parse_number, parse_constant=parse_number)
+
+
 def respond(out, request, scope):
     ident = verb = None
     try:
         if isinstance(request, bytes):
-            request = json.loads(request)
+            request = parse_json(request)
         if not isinstance(request, dict):
             raise ValueError("Expected a JSON object")
         ident = request.get("id")
@@ -709,12 +750,16 @@ def parse_chain(tokens):
         if verb not in VERBS:
             raise ValueError(f"Unknown verb {verb!r}. Use help for syntax.")
         names = VERBS[verb].split()
+        if (verb in ("shape", "human") and tokens[index:index+1] == ["help"]) or (
+                verb == "human" and tokens[index:index+1] == ["head"]):
+            if index+1 == len(tokens) or tokens[index+1] in VERBS:
+                names = ["action"]
         if len(tokens) - index < len(names):
             raise ValueError(f"Expected {verb} {VERBS[verb]}")
         args = tokens[index:index + len(names)]
         index += len(names)
         if "json" in names:
-            args[-1] = json.loads(args[-1])
+            args[-1] = parse_json(args[-1])
         commands.append({"cmd": verb, "args": args, "id": len(commands) + 1})
     return commands
 

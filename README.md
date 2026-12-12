@@ -43,6 +43,15 @@ For interactive agents, send a UTF-8 JSON object per line to stdin, flush, and r
 
 **Treat commands as local code execution.** Use trusted scripts and input. A worker can read, change or overwrite files with your permissions. This release has no sandbox or network listener.
 
+## Procedural shapes
+
+From a build containing the [shape tools](cli/SHAPES.md), run `shape help` for general surfaces and measurements or `human help` for the original head study. Both groups work in command chains, Python files and streamed requests. Use the matching source and installed modules together.
+
+```powershell
+.\blender.exe human head '{"seed":17}' shape audit '{"name":"Head","intersections":true}' save out/head.blend
+.\blender.exe examples/shape_study.py out/studio 17
+```
+
 ## What to expect
 
 - Automatic Cycles setup runs on the first render. Use `cycles scene` to keep a scene's device settings. The Windows preview includes OptiX and CUDA kernels targeting sm_120. Other devices can use CPU rendering. See [device selection](cli/CYCLES.md).
@@ -55,9 +64,9 @@ Use this with an extracted Windows build to edit the command layer or run the te
 
 ```powershell
 git clone --depth 1 --single-branch --filter=blob:none --sparse https://github.com/SamG-Coder/BlenderCLI.git commands
-git -C commands sparse-checkout set --no-cone '/cli/' '/scripts/modules/_bl_cli.py' '/checks/test_cli.py' '/examples/panel.py' '/examples/car.py' '/examples/scene.jsonl' '/README.md' '/LICENSE' '/DISTRIBUTION.md' '/.gitattributes' '/.lfsconfig'
+git -C commands sparse-checkout set --no-cone '/cli/' '/scripts/modules/_bl_cli.py' '/scripts/modules/bl_shape/' '/checks/test_cli.py' '/checks/test_shapes.py' '/checks/shape_sweep.py' '/examples/shape_study.py' '/examples/panel.py' '/examples/car.py' '/examples/scene.jsonl' '/README.md' '/LICENSE' '/DISTRIBUTION.md' '/.gitattributes' '/.lfsconfig'
 $env:BLENDERCLI_EXE = (Resolve-Path .\blender.exe).Path
-python commands/checks/test_cli.py
+python -m unittest discover -s commands/checks -p "test*.py"
 ```
 
 ## Build or edit
