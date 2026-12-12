@@ -94,6 +94,12 @@
 #endif
 
 #include <csignal>
+#include <cstdio>
+#ifdef WIN32
+#  include <io.h>
+#else
+#  include <unistd.h>
+#endif
 
 #ifdef __FreeBSD__
 #  include <floatingpoint.h>
@@ -181,7 +187,7 @@ ApplicationState app_state = []() {
   app_state.signal.use_crash_handler = true;
   app_state.signal.use_console_crash_handler = false;
   app_state.signal.use_abort_handler = true;
-  app_state.exit_code_on_error.python = 0;
+  app_state.exit_code_on_error.python = 1;
   app_state.main_arg_deferred = nullptr;
   return app_state;
 }();
@@ -324,8 +330,7 @@ extern "C" int GHOST_HACK_getFirstFile(char buf[]);
  * Blender's main function responsibilities are:
  * - setup subsystems.
  * - handle arguments.
- * - run #WM_main() event loop,
- *   or exit immediately when running in background-mode.
+ * - execute CLI actions, then exit.
  */
 int main(int argc,
 #ifdef USE_WIN32_UNICODE_ARGS
@@ -393,13 +398,40 @@ int main(int argc,
   }
 #endif
 
+#ifndef WITH_PYTHON_MODULE
+  /* A bare verb owns the entire command line, including strings that happen to
+   * look like Blender options. Preserve legacy flag and file invocation. */
+  const bool cli = argc > 1 &&
+                   (STREQ(argv[1], "--stream") ||
+                    (argv[1][0] && strspn(argv[1], "abcdefghijklmnopqrstuvwxyz") == strlen(argv[1])));
+  int output_fd = -1;
+  if (cli) {
+    /* Reserve stdout before any subsystem or add-on can log to it. */
+#  ifdef WIN32
+    output_fd = _dup(_fileno(stdout));
+    const int redirected = _dup2(_fileno(stderr), _fileno(stdout));
+#  else
+    output_fd = dup(STDOUT_FILENO);
+    const int redirected = dup2(STDERR_FILENO, STDOUT_FILENO);
+#  endif
+    if (output_fd < 0 || redirected < 0) {
+      perror("Cannot reserve CLI output");
+      return EXIT_FAILURE;
+    }
+  }
+  const int option_argc = cli ? 1 : argc;
+#else
+  const int option_argc = argc;
+  const bool cli = false;
+#endif
+
   /* NOTE: Special exception for guarded allocator type switch:
    *       we need to perform switch from lock-free to fully
    *       guarded allocator before any allocation happened.
    */
   {
     int i;
-    for (i = 0; i < argc; i++) {
+    for (i = 0; i < option_argc; i++) {
       if (STR_ELEM(argv[i], "-d", "--debug", "--debug-memory", "--debug-all")) {
         printf("Switching to fully guarded memory allocator.\n");
         MEM_use_guarded_allocator();
@@ -463,20 +495,6 @@ int main(int argc,
 
   main_callback_setup();
 
-#if defined(__APPLE__) && !defined(WITH_PYTHON_MODULE) && !defined(WITH_HEADLESS)
-  /* Patch to ignore argument finder gives us (PID?). */
-  if (argc == 2 && STRPREFIX(argv[1], "-psn_")) {
-    static char firstfilebuf[512];
-
-    argc = 1;
-
-    if (GHOST_HACK_getFirstFile(firstfilebuf)) {
-      argc = 2;
-      argv[1] = firstfilebuf;
-    }
-  }
-#endif
-
 #ifdef __FreeBSD__
   fpsetmask(0);
 #endif
@@ -486,7 +504,9 @@ int main(int argc,
 
   BLI_threadapi_init();
 
-  BKE_blender_globals_init(); /* `blender.cc` */
+  BKE_blender_globals_init();
+  G.background = true;
+  BKE_sound_force_device("None");
 
   BKE_cpp_types_init();
   fn::multi_function::register_common_functions();
@@ -503,15 +523,18 @@ int main(int argc,
 
 /* First test for background-mode (#Global.background). */
 #ifndef WITH_PYTHON_MODULE
-  ba = BLI_args_create(argc, argv); /* Skip binary path. */
-
-  /* Ensure we free on early exit. */
-  app_init_data.ba = ba;
-
-  main_args_setup(C, ba, false);
-
-  /* Parse environment handling arguments. */
-  BLI_args_parse(ba, ARG_PASS_ENVIRONMENT, nullptr, nullptr);
+  if (cli) {
+    G.factory_startup = true;
+    G.f |= G_FLAG_USERPREF_NO_SAVE_ON_EXIT;
+    CLG_quiet_set(true);
+  }
+  ba = nullptr;
+  if (!cli) {
+    ba = BLI_args_create(argc, argv);
+    app_init_data.ba = ba;
+    main_args_setup(C, ba, false);
+    BLI_args_parse(ba, ARG_PASS_ENVIRONMENT, nullptr, nullptr);
+  }
 
 #else
   /* Using preferences or user startup makes no sense for #WITH_PYTHON_MODULE. */
@@ -537,18 +560,17 @@ int main(int argc,
   fftw::initialize_float();
 
 #ifndef WITH_PYTHON_MODULE
-  /* The settings pass includes:
-   * - Background-mode assignment (#Global.background), checked by other subsystems
-   *   which may be skipped in background mode.
-   * - The animation player may be launched which takes over argument passing,
-   *   initializes the sub-systems it needs which have not yet been started.
-   *   The animation player will call `exit(..)` too, so code after this call
-   *   never runs when it's invoked.
-   * - All the `--debug-*` flags.
-   */
-  BLI_args_parse(ba, ARG_PASS_SETTINGS, nullptr, nullptr);
+  if (cli && STREQ(argv[1], "probe")) {
+    const int status = main_cli_probe(argc, argv, output_fd);
+    BKE_blender_atexit();
+    return status;
+  }
+  if (ba) {
+    BLI_args_parse(ba, ARG_PASS_SETTINGS, nullptr, nullptr);
+  }
 
   main_signal_setup();
+  main_signal_setup_background();
 #endif
 
   /* Continue with regular initialization, no need to use "early" exit. */
@@ -568,7 +590,6 @@ int main(int argc,
   /* Keep after #ARG_PASS_SETTINGS since debug flags are checked. */
   MOV_init();
 
-  /* After #ARG_PASS_SETTINGS arguments, this is so #WM_main_playanim skips #RNA_init. */
   RNA_init();
 
   RE_texture_rng_init();
@@ -578,17 +599,6 @@ int main(int argc,
   BKE_brush_system_init();
   BKE_particle_init_rng();
   /* End second initialization. */
-
-#if defined(WITH_PYTHON_MODULE) || defined(WITH_HEADLESS)
-  /* Python module mode ALWAYS runs in background-mode (for now). */
-  G.background = true;
-  /* Manually using `--background` also forces the audio device. */
-  BKE_sound_force_device("None");
-#else
-  if (G.background) {
-    main_signal_setup_background();
-  }
-#endif
 
   /* Background render uses this font too. */
   BKE_vfont_builtin_register(datatoc_bfont_pfb, datatoc_bfont_pfb_size);
@@ -600,13 +610,12 @@ int main(int argc,
   BKE_materials_init();
 
 #ifndef WITH_PYTHON_MODULE
-  if (G.background == 0) {
-    BLI_args_parse(ba, ARG_PASS_SETTINGS_GUI, nullptr, nullptr);
+  if (ba) {
+    BLI_args_parse(ba, ARG_PASS_SETTINGS_FORCE, nullptr, nullptr);
   }
-  BLI_args_parse(ba, ARG_PASS_SETTINGS_FORCE, nullptr, nullptr);
 #endif
 
-  WM_init(C, argc, argv);
+  WM_init(C, argc, argv, cli);
 
 #ifndef WITH_PYTHON
   fprintf(stderr,
@@ -624,8 +633,13 @@ int main(int argc,
 
 /* OK we are ready for it. */
 #ifndef WITH_PYTHON_MODULE
-  /* Handles #ARG_PASS_FINAL. */
-  BLI_args_parse(ba, ARG_PASS_FINAL, main_args_handle_load_file, C);
+  int cli_status = EXIT_SUCCESS;
+  if (cli) {
+    cli_status = main_cli_run(C, output_fd);
+  }
+  else {
+    BLI_args_parse(ba, ARG_PASS_FINAL, main_args_handle_load_file, C);
+  }
 #endif
 
   /* Explicitly free data allocated for argument parsing:
@@ -647,30 +661,12 @@ int main(int argc,
 #endif
 
 #ifndef WITH_PYTHON_MODULE
-  if (G.background) {
-    int exit_code;
-    if (app_state.main_arg_deferred != nullptr) {
-      exit_code = main_arg_deferred_handle();
-      main_arg_deferred_free();
-    }
-    else {
-      exit_code = G.is_break ? EXIT_FAILURE : EXIT_SUCCESS;
-    }
-    /* Using window-manager API in background-mode is a bit odd, but works fine. */
-    WM_exit(C, exit_code);
+  int exit_code = G.is_break ? EXIT_FAILURE : cli_status;
+  if (app_state.main_arg_deferred != nullptr) {
+    exit_code = main_arg_deferred_handle();
+    main_arg_deferred_free();
   }
-  else {
-    /* Not supported, although it could be made to work if needed. */
-    BLI_assert(app_state.main_arg_deferred == nullptr);
-
-    /* Shows the splash as needed. */
-    WM_init_splash_on_startup(C);
-
-    WM_main(C);
-  }
-  /* Neither #WM_exit, #WM_main return, this quiets CLANG's `unreachable-code-return` warning. */
-  BLI_assert_unreachable();
-
+  WM_exit(C, exit_code);
 #endif /* !WITH_PYTHON_MODULE */
 
   return 0;

@@ -46,6 +46,7 @@ set(SRC
   intern/writefile.cc
 
   BLO_blend_validate.hh
+  BLO_foreach.hh
   BLO_read_write.hh
   BLO_readfile.hh
   BLO_undofile.hh

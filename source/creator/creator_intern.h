@@ -27,6 +27,10 @@ extern "C" {
  * Used for documentation (see Python API: `bpy.app.help_text(all=True)`).
  */
 void main_args_setup(struct bContext *C, struct bArgs *ba, bool all);
+/** Execute verb chains or a stream in Blender's embedded interpreter. */
+int main_cli_run(bContext *C, int output_fd);
+/** Read data-block names without evaluating the scene or starting Python. */
+int main_cli_probe(int argc, const char **argv, int output_fd);
 /**
  * Handler for loading blend files.
  * \note arguments that cannot be parsed are assumed to be blend files.
@@ -74,12 +78,10 @@ extern struct ApplicationState app_state; /* `creator.cc` */
 enum {
   /** Run before sub-system initialization. */
   ARG_PASS_ENVIRONMENT = 1,
-  /** General settings parsing, also animation player. */
+  /** General settings parsing. */
   ARG_PASS_SETTINGS = 2,
-  /** Windowing & graphical settings (ignored in background mode). */
-  ARG_PASS_SETTINGS_GUI = 3,
   /** Currently use for audio devices. */
-  ARG_PASS_SETTINGS_FORCE = 4,
+  ARG_PASS_SETTINGS_FORCE = 3,
 
   /**
    * Actions & fall back to loading blend file.
@@ -87,7 +89,7 @@ enum {
    * \note arguments in the final pass must use #WM_exit instead of `exit()`  environment is
    * properly shut-down (temporary directory deleted, etc).
    */
-  ARG_PASS_FINAL = 5,
+  ARG_PASS_FINAL = 4,
 };
 
 /* for the callbacks: */

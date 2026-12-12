@@ -86,7 +86,6 @@
 #include "wm_cursors.hh"
 #include "wm_event_system.hh"
 #include "wm_files.hh"
-#include "wm_platform_support.hh"
 #include "wm_surface.hh"
 #include "wm_window.hh"
 
@@ -135,13 +134,6 @@ static CLG_LogRef LOG_BLEND = {"blend"};
 
 static void wm_init_scripts_extensions_once(bContext *C);
 
-static bool wm_start_with_console = false;
-
-void WM_init_state_start_with_console_set(bool value)
-{
-  wm_start_with_console = value;
-}
-
 /**
  * Since we cannot know in advance if we will require the draw manager
  * context when starting blender in background mode (specially true with
@@ -188,39 +180,9 @@ void WM_init_gpu_offscreen()
   gpu_is_init = true;
 }
 
-static void sound_jack_sync_callback(Main *bmain, int mode, double time)
+void WM_init(bContext *C, int argc, const char **argv, const bool use_empty_data)
 {
-  /* Ugly: Blender doesn't like it when the animation is played back during rendering. */
-  if (G.is_rendering) {
-    return;
-  }
-
-  wmWindowManager *wm = bmain->wm.first();
-
-  for (wmWindow &window : wm->windows) {
-    Scene *scene = WM_window_get_active_scene(&window);
-    if ((scene->audio.flag & AUDIO_SYNC) == 0) {
-      continue;
-    }
-    ViewLayer *view_layer = WM_window_get_active_view_layer(&window);
-    Depsgraph *depsgraph = BKE_scene_get_depsgraph(scene, view_layer);
-    if (depsgraph == nullptr) {
-      continue;
-    }
-    Scene *scene_eval = DEG_get_evaluated_scene(depsgraph);
-    BKE_sound_jack_scene_update(scene_eval, mode, time);
-  }
-}
-
-void WM_init(bContext *C, int argc, const char **argv)
-{
-
-  if (!G.background) {
-    wm_ghost_init(C); /* NOTE: it assigns C to ghost! */
-    wm_init_cursor_data();
-    BKE_sound_jack_sync_callback_set(sound_jack_sync_callback);
-  }
-
+  BLI_assert(G.background);
   BKE_addon_pref_type_init();
   BKE_keyconfig_pref_type_init();
 
@@ -246,10 +208,6 @@ void WM_init(bContext *C, int argc, const char **argv)
   ED_node_init_butfuncs();
 
   BLF_init();
-
-  if (!G.background) {
-    recents::init_async();
-  }
 
   BLT_lang_init();
   /* Must call first before doing any `.blend` file reading,
@@ -293,7 +251,7 @@ void WM_init(bContext *C, int argc, const char **argv)
   read_homefile_params.use_data = true;
   read_homefile_params.use_userdef = true;
   read_homefile_params.use_factory_settings = G.factory_startup;
-  read_homefile_params.use_empty_data = false;
+  read_homefile_params.use_empty_data = use_empty_data;
   read_homefile_params.filepath_startup_override = nullptr;
   read_homefile_params.app_template_override = WM_init_state_app_template_get();
   read_homefile_params.is_first_time = true;
@@ -310,37 +268,6 @@ void WM_init(bContext *C, int argc, const char **argv)
   /* For file-system. Called here so can include user preference paths if needed. */
   ED_file_init();
 
-  if (!G.background) {
-    wmWindowManager *wm = CTX_wm_manager(C);
-    if (wm != nullptr) {
-      wm_window_ghostwindows_remove_invalid(C, wm);
-    }
-    if (wm == nullptr || wm->windows.is_empty()) {
-      if (params_file_read_post != nullptr) {
-        MEM_delete_void(static_cast<void *>(params_file_read_post));
-        params_file_read_post = nullptr;
-      }
-      WM_exit(C, EXIT_FAILURE);
-    }
-
-    GPU_render_begin();
-
-#ifdef WITH_INPUT_NDOF
-    /* Sets 3D mouse dead-zone. */
-    WM_ndof_deadzone_set(U.ndof_deadzone);
-#endif
-    WM_init_gpu_offscreen();
-
-    if (!WM_platform_support_perform_checks()) {
-      WM_exit(C, -1);
-    }
-
-    GPU_context_begin_frame(GPU_context_active_get());
-    ui::init();
-    GPU_context_end_frame(GPU_context_active_get());
-    GPU_render_end();
-  }
-
   bke::subdiv::init();
 
   ED_spacemacros_init();
@@ -352,22 +279,9 @@ void WM_init(bContext *C, int argc, const char **argv)
   UNUSED_VARS(argc, argv);
 #endif
 
-  if (!G.background) {
-    GHOST_ISystem *ghost_system = GHOST_ISystem::getSystem();
-    if (wm_start_with_console) {
-      ghost_system->setConsoleWindowState(GHOST_kConsoleWindowStateShow);
-    }
-    else {
-      ghost_system->setConsoleWindowState(GHOST_kConsoleWindowStateHideForNonConsoleLaunch);
-    }
-  }
-
   ED_render_clear_mtex_copybuf();
-
-  wm_history_file_read();
-
-  if (!G.background) {
-    ui::string_search::read_recent_searches_file();
+  if (!use_empty_data) {
+    wm_history_file_read(); /* Legacy --open-last. */
   }
 
   STRNCPY(G.filepath_last_library, BKE_main_blendfile_path_from_global());
@@ -388,37 +302,6 @@ void WM_init(bContext *C, int argc, const char **argv)
   WM_keyconfig_update_on_startup(G_MAIN->wm.first());
 
   wm_homefile_read_post(C, params_file_read_post);
-}
-
-static bool wm_init_splash_show_on_startup_check()
-{
-  if (U.uiflag & USER_SPLASH_DISABLE) {
-    return false;
-  }
-
-  bool use_splash = false;
-
-  const char *blendfile_path = BKE_main_blendfile_path_from_global();
-  if (blendfile_path[0] == '\0') {
-    /* Common case, no file is loaded, show the splash. */
-    use_splash = true;
-  }
-  else {
-    /* A less common case, if there is no user preferences, show the splash screen
-     * so the user has the opportunity to restore settings from a previous version. */
-    use_splash = !bke::preferences::exists();
-  }
-
-  return use_splash;
-}
-
-void WM_init_splash_on_startup(bContext *C)
-{
-  if (!wm_init_splash_show_on_startup_check()) {
-    return;
-  }
-
-  WM_init_splash(C);
 }
 
 bool wm_init_last_project_on_startup(Main *bmain)
@@ -444,20 +327,6 @@ static void wm_exit_project_data_store(Main *bmain)
         return project ? std::string(project->get_root_path()) : std::string();
       });
   recents::Section("project").set("last", root_path);
-}
-
-void WM_init_splash(bContext *C)
-{
-  wmWindowManager *wm = CTX_wm_manager(C);
-  /* NOTE(@ideasman42): this should practically never happen. */
-  if (wm->windows.is_empty()) [[unlikely]] {
-    return;
-  }
-
-  wmWindow *prevwin = CTX_wm_window(C);
-  CTX_wm_window_set(C, wm->windows.first());
-  WM_operator_name_call(C, "WM_OT_splash", wm::OpCallContext::InvokeDefault, nullptr, nullptr);
-  CTX_wm_window_set(C, prevwin);
 }
 
 /** Load add-ons & app-templates once on startup. */

@@ -10,110 +10,24 @@ if "bpy" in locals():
     _modules_loaded[:] = [reload(val) for val in _modules_loaded]
     del reload
 
+# Keep import/export and extension registration hooks, and modules defining
+# executable operators. Other panels remain importable by Python add-ons.
 _modules = [
-    "anim",
-    "asset_shelf",
-    "node_add_menu",
-    "node_add_menu_compositor",
-    "node_add_menu_geometry",
-    "node_add_menu_shader",
-    "node_add_menu_texture",
-    "properties_animviz",
-    "properties_constraint",
-    "properties_data_armature",
-    "properties_data_bone",
-    "properties_data_camera",
-    "properties_data_curve",
-    "properties_data_curves",
-    "properties_data_empty",
-    "properties_data_grease_pencil",
-    "properties_data_light",
-    "properties_data_lattice",
-    "properties_data_mesh",
-    "properties_data_metaball",
-    "properties_data_modifier",
-    "properties_data_pointcloud",
-    "properties_data_shaderfx",
-    "properties_data_lightprobe",
-    "properties_data_speaker",
-    "properties_data_volume",
-    "properties_mask_common",
-    "properties_material",
-    "properties_material_gpencil",
-    "properties_object",
-    "properties_paint_common",
-    "properties_grease_pencil_common",
-    "properties_particle",
-    "properties_physics_cloth",
-    "properties_physics_common",
-    "properties_physics_dynamicpaint",
-    "properties_physics_field",
-    "properties_physics_geometry_nodes",
-    "properties_physics_rigidbody",
-    "properties_physics_rigidbody_constraint",
-    "properties_physics_fluid",
-    "properties_physics_softbody",
-    "properties_render",
-    "properties_output",
-    "properties_view_layer",
-    "properties_scene",
-    "properties_compositor",
-    "properties_texture",
-    "properties_world",
-    "properties_collection",
-    "properties_strip",
-    "properties_strip_modifier",
     "generic_ui_list",
-
-    # Generic Space Modules
-    #
-    # Depends on DNA_WORKSPACE_TOOL (C define).
-    "space_toolsystem_common",
-    "space_toolsystem_toolbar",
-
-    "space_clip",
-    "space_console",
-    "space_dopesheet",
-    "space_filebrowser",
-    "space_graph",
+    "properties_compositor",
+    "properties_data_modifier",
+    "properties_strip_modifier",
     "space_image",
-    "space_info",
-    "space_nla",
-    "space_node",
-    "space_outliner",
-    "space_project",
-    "space_properties",
-    "space_sequencer",
-    "space_spreadsheet",
-    "space_statusbar",
-    "space_text",
-    "space_time",
     "space_topbar",
     "space_userpref",
-    "space_view3d",
-    "space_view3d_sidebar",
-    "space_view3d_toolbar",
-
-    # XXX, keep last so panels show after all other tool options.
-    "properties_workspace",
 ]
 
 import bpy
-
-if bpy.app.build_options.freestyle:
-    _modules.append("properties_freestyle")
 
 __import__(name=__name__, fromlist=_modules)
 _namespace = globals()
 _modules_loaded = [_namespace[name] for name in _modules]
 del _namespace
-
-
-# Bypass the caching mechanism in the "Format" panel to make sure it is properly translated on language update.
-@bpy.app.handlers.persistent
-def translation_update(_):
-    from .properties_output import RENDER_PT_format
-    RENDER_PT_format._frame_rate_args_prev = None
 
 
 def register():
@@ -123,9 +37,6 @@ def register():
     for mod in _modules_loaded:
         for cls in mod.classes:
             register_class(cls)
-
-    space_filebrowser.register_props()
-    properties_paint_common.register()
 
     from bpy.props import (
         EnumProperty,
@@ -175,15 +86,9 @@ def register():
         options={'ENUM_FLAG'},
     )
 
-    bpy.app.handlers.translation_update_post.append(translation_update)
-
-    # done...
-
 
 def unregister():
     from bpy.utils import unregister_class
-
-    properties_paint_common.unregister()
 
     for mod in reversed(_modules_loaded):
         for cls in reversed(mod.classes):
@@ -193,10 +98,6 @@ def unregister():
         if cls.is_registered:
             unregister_class(cls)
 
-    try:
-        bpy.app.handlers.translation_update_post.remove(translation_update)
-    except ValueError:
-        pass
 
 # Define a default UIList, when a list does not need any custom drawing...
 # Keep in sync with its #defined name in UI_interface.hh

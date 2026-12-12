@@ -505,10 +505,6 @@ static wmOperatorStatus project_open_exec(bContext *C, wmOperator *op)
     BKE_blender_project_recent_update(CTX_data_main(C));
   }
 
-  if (op->flag & OP_IS_INVOKE) {
-    WM_init_splash(C);
-  }
-
   return OPERATOR_FINISHED;
 }
 
@@ -569,7 +565,7 @@ void PROJECT_OT_open(wmOperatorType *ot)
 /** \name Close Project Operator
  * \{ */
 
-static wmOperatorStatus project_close_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus project_close_exec(bContext *C, wmOperator * /*op*/)
 {
   BKE_blender_project_config_autosave(CTX_data_main(C));
   BKE_blender_project_clear();
@@ -579,10 +575,6 @@ static wmOperatorStatus project_close_exec(bContext *C, wmOperator *op)
   /* Force full redraw of all windows, and refresh their title. */
   WM_main_add_notifier(NC_WINDOW, nullptr);
   WM_main_add_notifier(NC_WM | ND_PROJECT_CHANGED, nullptr);
-
-  if (op->flag & OP_IS_INVOKE) {
-    WM_init_splash(C);
-  }
 
   return OPERATOR_FINISHED;
 }

@@ -516,20 +516,6 @@ void WM_check(bContext *C)
     wm->runtime->message_bus = WM_msgbus_create();
   }
 
-  if (!G.background) {
-    /* Case: file-read. */
-    if ((wm->init_flag & WM_INIT_FLAG_WINDOW) == 0) {
-      WM_keyconfig_init(C);
-      WM_file_autosave_init(wm);
-    }
-
-    /* Initialize GPU backend for GHOST before opening windows. */
-    WM_init_gpu_backend();
-
-    /* Case: no open windows at all, for old file reads. */
-    wm_window_ghostwindows_ensure(wm);
-  }
-
   /* Case: file-read. */
   /* NOTE: this runs in background mode to set the screen context cb. */
   if ((wm->init_flag & WM_INIT_FLAG_WINDOW) == 0) {
@@ -628,31 +614,6 @@ void wm_close_and_free(bContext *C, wmWindowManager *wm)
   }
 
   MEM_delete(wm->runtime);
-}
-
-void WM_main(bContext *C)
-{
-  PRF_scope(ProfileCategory::Core);
-  /* Single refresh before handling events.
-   * This ensures we don't run operators before the depsgraph has been evaluated. */
-  wm_event_do_refresh_wm_and_depsgraph(C);
-
-  while (true) {
-
-    /* Get events from ghost, handle window events, add to window queues. */
-    wm_window_events_process(C);
-
-    /* Per window, all events to the window, screen, area and region handlers. */
-    wm_event_do_handlers(C);
-
-    /* Events have left notes about changes, we handle and cache it. */
-    wm_event_do_notifiers(C);
-
-    /* Execute cached changes draw. */
-    wm_draw_update(C);
-
-    PRF_frame_mark;
-  }
 }
 
 }  // namespace blender

@@ -18,9 +18,9 @@
 /* Required to be first as other platforms defines would take precedent otherwise. */
 struct SDL_Window; /* Avoid pulling in the full SDL3 headers. */
 #elif defined(_WIN32)
-#  include "GHOST_SystemWin32.hh"
+#  include <windows.h>
 #elif defined(__APPLE__)
-#  include "GHOST_SystemCocoa.hh"
+#  include <Metal/Metal.h>
 #  include <vulkan/vulkan_metal.h>
 #else
 #  ifdef WITH_GHOST_X11

@@ -111,28 +111,13 @@ enum class AlertIcon : int8_t;
 void WM_init_state_app_template_set(const char *app_template);
 const char *WM_init_state_app_template_get();
 
-/**
- * Called when no ghost system was initialized.
- */
-void WM_init_state_size_set(int stax, int stay, int sizx, int sizy);
-/**
- * For border-less and border windows set from command-line.
- */
-void WM_init_state_fullscreen_set();
-void WM_init_state_normal_set();
-void WM_init_state_maximized_set();
-void WM_init_state_start_with_console_set(bool value);
-void WM_init_window_focus_set(bool do_it);
-bool WM_init_window_frame_get();
-void WM_init_window_frame_set(bool do_it);
-void WM_init_native_pixels(bool do_it);
 void WM_init_input_devices();
 
 /**
  * Initialize Blender and load the startup file & preferences
  * (only called once).
  */
-void WM_init(bContext *C, int argc, const char **argv);
+void WM_init(bContext *C, int argc, const char **argv, bool use_empty_data);
 /**
  * Main exit function (implementation).
  *
@@ -163,18 +148,6 @@ void WM_exit_ex(bContext *C, bool do_python_exit, bool do_user_exit_actions);
  */
 void WM_exit(bContext *C, int exit_code) ATTR_NORETURN;
 
-void WM_main(bContext *C) ATTR_NORETURN;
-
-/**
- * Show the splash screen as needed on startup.
- *
- * The splash may not show depending on a file being loaded and user preferences.
- */
-void WM_init_splash_on_startup(bContext *C);
-/**
- * Show the splash screen.
- */
-void WM_init_splash(bContext *C);
 /**
  * Absolute file path of the active project splash image, or empty if there is none.
  */
@@ -2252,8 +2225,6 @@ void WM_draw_region_viewport_unbind(ARegion *region);
 void WM_draw_region_free(ARegion *region);
 GPUViewport *WM_draw_region_get_viewport(ARegion *region);
 GPUViewport *WM_draw_region_get_bound_viewport(ARegion *region);
-
-int WM_main_playanim(int argc, const char **argv);
 
 /**
  * Debugging only, convenience function to write on crash.

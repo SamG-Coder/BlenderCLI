@@ -766,7 +766,6 @@ def export_panel_animation_action_filter(layout, operator):
 
 def register():
     bpy.utils.register_class(NODE_OT_GLTF_SETTINGS)
-    bpy.types.NODE_MT_category_shader_output.append(add_gltf_settings_to_menu)
     action_filter_register()
 
 

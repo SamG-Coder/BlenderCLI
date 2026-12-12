@@ -153,9 +153,6 @@ add_subdirectory(makesrna)
 add_subdirectory(compositor)
 add_subdirectory(compositor/shaders)
 
-if(WITH_BLENDER_THUMBNAILER)
-  add_subdirectory(blendthumb)
-endif()
 
 if(WITH_IMAGE_CINEON)
   add_subdirectory(imbuf/intern/cineon)

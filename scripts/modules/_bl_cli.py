@@ -1,0 +1,597 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Command mode for Blender's embedded Python. No socket, add-on or second process."""
+import json
+import os
+from pathlib import Path
+import runpy
+import sys
+import traceback
+
+import bpy
+
+# Every operation has a fixed arity so JSON values, negative numbers and file
+# names never need to be scanned for option delimiters.
+VERBS = {
+    "help": "", "new": "", "open": "file", "save": "file",
+    "inspect": "", "validate": "", "frame": "number",
+    "select": "name", "get": "rna_path", "set": "rna_path json",
+    "ops": "filter", "describe": "operator", "op": "operator json",
+    "import": "file", "export": "file", "render": "file", "cycles": "backend",
+    "run": "script.py", "eval": "expression", "exec": "code", "script": "code",
+}
+
+FORMATS = {
+    "glb": ("import_scene.gltf", "export_scene.gltf"),
+    "gltf": ("import_scene.gltf", "export_scene.gltf"),
+    "fbx": ("import_scene.fbx", "export_scene.fbx"),
+    "obj": ("wm.obj_import", "wm.obj_export"),
+    "stl": ("wm.stl_import", "wm.stl_export"),
+    "ply": ("wm.ply_import", "wm.ply_export"),
+    "abc": ("wm.alembic_import", "wm.alembic_export"),
+    **{fmt: ("wm.usd_import", "wm.usd_export") for fmt in ("usd", "usda", "usdc", "usdz")},
+}
+
+
+# These operations use data blocks directly. They do not require a selected
+# object, a particular layout, an event queue or a redraw.
+PRIMITIVES = {
+    "cube": ("create_cube", {"size": 2.0}),
+    "plane": ("create_grid", {"x_segments": 1, "y_segments": 1, "size": 1.0}),
+    "sphere": ("create_uvsphere", {"u_segments": 32, "v_segments": 16, "radius": 1.0}),
+    "icosphere": ("create_icosphere", {"subdivisions": 2, "radius": 1.0}),
+    "cylinder": ("create_cone", {"segments": 32, "radius1": 1.0, "radius2": 1.0,
+                                 "depth": 2.0, "cap_ends": True}),
+    "cone": ("create_cone", {"segments": 32, "radius1": 1.0, "radius2": 0.0,
+                             "depth": 2.0, "cap_ends": True}),
+}
+
+
+def properties(owner, values):
+    if not isinstance(values, dict):
+        raise ValueError("Expected a JSON object of RNA properties")
+    for key in values:
+        prop = owner.bl_rna.properties.get(key)
+        if not prop or prop.is_readonly:
+            raise ValueError(f"{owner.bl_rna.identifier}.{key} is missing or read-only")
+    for key, value in values.items():
+        setattr(owner, key, value)
+
+
+def add(kind, name, options):
+    import bmesh
+    if not isinstance(options, dict):
+        raise ValueError("add requires a JSON object")
+    if not name or name in bpy.data.objects:
+        raise ValueError(f"Expected a new object name, got {name!r}")
+    options = options.copy()
+    shape = options.pop("shape", {})
+    if not isinstance(shape, dict):
+        raise ValueError("shape must be a JSON object")
+    data = obj = None
+    try:
+        if kind in PRIMITIVES:
+            factory, defaults = PRIMITIVES[kind]
+            if unknown := shape.keys() - defaults.keys():
+                raise ValueError(f"Unknown {kind} parameters: {sorted(unknown)}. Defaults: {defaults}")
+            data = bpy.data.meshes.new(name)
+            bm = bmesh.new()
+            try:
+                getattr(bmesh.ops, factory)(bm, **(defaults | shape))
+                bm.to_mesh(data)
+            finally:
+                bm.free()
+        elif kind == "mesh":
+            data = bpy.data.meshes.new(name)
+            data.from_pydata(shape["vertices"], shape.get("edges", []), shape["faces"])
+            if data.validate():
+                raise ValueError("Invalid mesh topology")
+        elif kind == "camera":
+            data = bpy.data.cameras.new(name)
+            properties(data, shape)
+        elif kind in {"sun", "spot", "area", "point"}:
+            data = bpy.data.lights.new(name, kind.upper())
+            properties(data, shape)
+        elif kind != "empty" or shape:
+            raise ValueError(f"Unknown kind or unsupported shape: {kind}")
+        obj = bpy.data.objects.new(name, data)
+        properties(obj, options)
+        bpy.context.scene.collection.objects.link(obj)
+        if kind == "camera":
+            bpy.context.scene.camera = obj
+        return obj.name
+    except Exception:
+        if obj is not None:
+            bpy.data.objects.remove(obj, do_unlink=True)
+        if data is not None:
+            bpy.data.batch_remove(ids=[data])
+        raise
+
+
+def named(verb, args):
+    from mathutils import Vector
+    if verb == "add":
+        return add(*args)
+    obj = bpy.context.scene.objects[args[0]]
+    if verb == "copies":
+        # Object.copy keeps the mesh, materials and animation linked. Defer
+        # dependency graph evaluation until a subsequent command needs it.
+        specs = args[1]
+        if not isinstance(specs, list) or not all(isinstance(spec, dict) for spec in specs):
+            raise ValueError("Expected a list of objects with a name and optional RNA properties")
+        names = [spec.get("name") for spec in specs]
+        if any(not isinstance(n, str) or not n or n in bpy.data.objects for n in names):
+            raise ValueError("Each copy requires a new object name")
+        if len(set(names)) != len(names):
+            raise ValueError("Copy names must be unique")
+        created = []
+        try:
+            for spec in specs:
+                copy = obj.copy()
+                created.append(copy)
+                properties(copy, spec)
+                if copy.name != spec["name"]:
+                    raise ValueError(f"Cannot assign exact name {spec['name']!r}")
+                bpy.context.scene.collection.objects.link(copy)
+        except Exception:
+            for copy in reversed(created):
+                bpy.data.objects.remove(copy, do_unlink=True)
+            raise
+        return names
+    if verb == "edit":
+        properties(obj, args[1])
+        return obj.name
+    if verb == "remove":
+        bpy.data.objects.remove(obj, do_unlink=True)
+        return args[0]
+    if verb == "aim":
+        bpy.context.view_layer.update()
+        direction = Vector(args[1]) - obj.matrix_world.translation
+        if not direction.length:
+            raise ValueError("Target coincides with the object")
+        rot = direction.to_track_quat('-Z', 'Y')
+        matrix = obj.matrix_world
+        obj.matrix_world = matrix.LocRotScale(matrix.translation, rot, matrix.to_scale())
+        return obj.name
+    if verb == "key":
+        if not obj.keyframe_insert(data_path=args[1], frame=float(args[2])):
+            raise ValueError(f"Cannot key {args[1]}")
+        return args[1]
+    if verb == "modifier":
+        mod = obj.modifiers.new(name=args[1].title(), type=args[1].upper())
+        try:
+            properties(mod, args[2])
+        except Exception:
+            obj.modifiers.remove(mod)
+            raise
+        return mod.name
+    if verb == "material":
+        if not hasattr(obj.data, "materials"):
+            raise ValueError(f"{obj.type} has no materials")
+        mat = bpy.data.materials.get(args[1])
+        created = mat is None
+        if created:
+            mat = bpy.data.materials.new(args[1])
+        try:
+            shader = next(node for node in mat.node_tree.nodes if node.type == 'BSDF_PRINCIPLED')
+            for key, val in args[2].items():
+                shader.inputs[key].default_value = val
+            if "Base Color" in args[2]:
+                mat.diffuse_color = args[2]["Base Color"]
+            obj.active_material = mat
+        except Exception:
+            if created:
+                bpy.data.materials.remove(mat)
+            raise
+        return mat.name
+
+
+NAMED = {
+    "copies": "source json",
+    "add": "kind name json", "edit": "name json", "aim": "name json",
+    "key": "name data_path frame", "modifier": "name type json",
+    "material": "name material json", "remove": "name",
+}
+VERBS.update(NAMED)
+
+
+def operator(name):
+    module, method = name.removeprefix("bpy.ops.").split(".")
+    if not all(s.isidentifier() and not s.startswith("_") for s in (module, method)):
+        raise ValueError("Expected an operator like mesh.primitive_cube_add")
+    fn = getattr(getattr(bpy.ops, module), method)
+    try:
+        fn.get_rna_type()
+    except KeyError:
+        raise ValueError(f"Unknown operator {name}. Use ops to search registered operators.") from None
+    return fn
+
+
+def describe(name):
+    fn = operator(name)
+    rna = fn.get_rna_type()
+    props = {}
+    for prop in rna.properties:
+        if prop.identifier == "rna_type":
+            continue
+        item = {"type": prop.type, "description": prop.description}
+        if prop.type == 'ENUM':
+            item["choices"] = list(prop.enum_items.keys())
+            item["flags"] = prop.is_enum_flag
+        if getattr(prop, "is_array", False):
+            item["size"] = prop.array_length
+        props[prop.identifier] = item
+    return {"name": name, "description": rna.description, "ready": fn.poll(), "properties": props}
+
+
+def invoke(name, args):
+    if not isinstance(args, dict):
+        raise ValueError("Operator arguments must be a JSON object")
+    fn = operator(name)
+    props = fn.get_rna_type().properties
+    for key, value in args.items():
+        prop = props.get(key)
+        if prop is None or key == "rna_type":
+            raise ValueError(f"Unknown parameter {key!r} for {name}. Try describe {name}.")
+        if prop.type == 'ENUM' and prop.is_enum_flag and isinstance(value, list):
+            args[key] = set(value)
+    # Only execute. Never open an interactive file selector or request a mouse gesture.
+    status = fn("EXEC_DEFAULT", **args)
+    if 'FINISHED' not in status:
+        raise RuntimeError(f"{name} returned {sorted(status)}")
+    return sorted(status)
+
+
+def invoke_in_context(name, args, area_type=None):
+    if not area_type:
+        return invoke(name, args)
+    # A saved screen can supply an editor context without a desktop window.
+    # Do not change layout or try to run modal tools.
+    window = bpy.context.window
+    if window:
+        for area in window.screen.areas:
+            if area.type == area_type:
+                region = next((r for r in area.regions if r.type == "WINDOW"), None)
+                if region:
+                    with bpy.context.temp_override(window=window, area=area, region=region):
+                        return invoke(name, args)
+    raise ValueError(f"No {area_type} area in the current workspace")
+
+
+def world_bounds(obj):
+    from mathutils import Vector
+    corners = [obj.matrix_world @ Vector(co) for co in obj.bound_box]
+    return [[fn(p[i] for p in corners) for i in range(3)] for fn in (min, max)]
+
+
+def inspect_scene():
+    bpy.context.view_layer.update()
+    scene = bpy.context.scene
+    return {
+        "file": bpy.data.filepath, "scene": scene.name,
+        "frame": scene.frame_current, "engine": scene.render.engine,
+        "camera": scene.camera.name if scene.camera else None,
+        "objects": [{"name": ob.name, "type": ob.type,
+                     "position": list(ob.matrix_world.translation),
+                     "dimensions": list(ob.dimensions),
+                     "world_bounds": world_bounds(ob) if ob.type in {'MESH', 'CURVE', 'FONT'} else None} for ob in scene.objects],
+    }
+
+
+def validate():
+    # Mesh.validate() repairs its input. Only ever call it on a temporary copy.
+    problems = []
+    faces = vertices = meshes = 0
+    deps = bpy.context.evaluated_depsgraph_get()
+    for ob in bpy.context.scene.objects:
+        if ob.type != 'MESH':
+            continue
+        evaluated = ob.evaluated_get(deps)
+        mesh = evaluated.to_mesh()
+        try:
+            meshes += 1
+            faces += len(mesh.polygons)
+            vertices += len(mesh.vertices)
+            if not mesh.vertices or not mesh.polygons:
+                problems.append([ob.name, "empty mesh or no faces"])
+            # Blender validates float attributes (including position) in native code.
+            elif mesh.validate(clean_customdata=False):
+                problems.append([ob.name, "invalid topology or attributes"])
+        finally:
+            evaluated.to_mesh_clear()
+    if problems:
+        raise ValueError(f"Mesh checks failed: {problems!r}")
+    return {"meshes": meshes, "vertices": vertices, "faces": faces}
+
+
+def resolve(path):
+    owner, sep, rest = path.partition(".")
+    root = {"scene": bpy.context.scene, "data": bpy.data, "context": bpy.context}.get(owner)
+    if not root or not sep:
+        raise ValueError("Use a path starting with scene., data. or context.")
+    return root.path_resolve(rest)
+
+
+# Cache plain device metadata, never RNA references. Loading a file or
+# resetting factory settings can replace the Preferences and Scene instances.
+_cycles_policy = "AUTO"
+_device_cache = {}
+_last_device = None
+
+
+def _detect_device(prefs, backend):
+    if backend in _device_cache:
+        return _device_cache[backend]
+    if backend == "CPU":
+        return ("CPU", (), ("CPU",), False)
+    if backend == "AUTO":
+        # Prefer hardware ray tracing. Do not initialize every installed driver.
+        for candidate in ("OPTIX", "METAL", "CUDA", "HIP", "ONEAPI"):
+            try:
+                result = _detect_device(prefs, candidate)
+            except (RuntimeError, ValueError, OSError):
+                continue
+            break
+        else:
+            result = _detect_device(prefs, "CPU")
+    else:
+        supported = [key for key, *_ in prefs.get_device_types(bpy.context) if key != "NONE"]
+        if backend not in supported:
+            raise ValueError(f"Choose auto, scene, cpu or a compiled GPU backend from {supported}")
+        devices = [d for d in prefs.get_device_list(backend)
+                   if d.type == backend and d.meets_driver_requirement]
+        if not devices:
+            raise RuntimeError(f"No compatible {backend} device detected")
+        result = (backend, tuple(d.id for d in devices), tuple(d.name for d in devices),
+                  any(d.has_openimagedenoise for d in devices))
+    _device_cache[backend] = result
+    return result
+
+
+def _configure_cycles(scene, policy):
+    global _last_device
+    addon = bpy.context.preferences.addons.get("cycles")
+    if not addon:
+        raise RuntimeError("Cycles is not enabled")
+    prefs = addon.preferences
+    backend, ids, names, oidn = _detect_device(prefs, policy)
+    if ids:
+        # Factory resets may discard the device entries. Repopulate only if needed.
+        if not set(ids).issubset(d.id for d in prefs.devices):
+            prefs.get_device_list(backend)
+        if prefs.compute_device_type != backend:
+            prefs.compute_device_type = backend
+        for device in prefs.devices:
+            if device.type in (backend, "CPU") and device.use != (device.id in ids):
+                device.use = device.id in ids
+    target = "GPU" if ids else "CPU"
+    if scene.cycles.device != target:
+        scene.cycles.device = target
+    if scene.cycles.denoising_use_gpu != oidn:
+        scene.cycles.denoising_use_gpu = oidn
+    if not scene.render.use_persistent_data:
+        scene.render.use_persistent_data = True
+    if _last_device != (backend, names):
+        print(f"Cycles {backend} ({', '.join(names)})", file=sys.stderr)
+        _last_device = (backend, names)
+    return {"backend": backend, "devices": names, "persistent": True,
+            "denoiser": scene.cycles.denoiser if scene.cycles.use_denoising else None,
+            "gpu_oidn": oidn}
+
+
+@bpy.app.handlers.persistent
+def _before_render(scene, *_):
+    # Called before the render pipeline copies scene settings, including
+    # animation and direct bpy.ops.render.render calls from scripts.
+    if scene.render.engine == "CYCLES" and _cycles_policy != "SCENE":
+        _configure_cycles(scene, _cycles_policy)
+
+
+def cycles(backend):
+    global _cycles_policy
+    policy = backend.upper()
+    if policy == "SCENE":
+        _cycles_policy = policy
+        return {"backend": "SCENE"}
+    scene = bpy.context.scene
+    result = _configure_cycles(scene, policy)
+    scene.render.engine = "CYCLES"
+    _cycles_policy = policy
+    return result
+
+
+def file_action(verb, path):
+    path = Path(path).resolve()
+    ext = path.suffix.lower()[1:]
+    if verb in {"open", "import"} and not path.is_file():
+        raise FileNotFoundError(str(path))
+    if verb == "open":
+        invoke("wm.open_mainfile", {"filepath": str(path), "load_ui": False, "use_scripts": False})
+    elif verb == "save":
+        if ext != "blend":
+            raise ValueError("save requires a .blend file")
+        invoke("wm.save_as_mainfile", {"filepath": str(path), "check_existing": False})
+    elif verb == "render":
+        formats = {"png": "PNG", "jpg": "JPEG", "jpeg": "JPEG", "exr": "OPEN_EXR",
+               "webp": "WEBP", "tif": "TIFF", "tiff": "TIFF"}
+        if ext not in formats:
+            raise ValueError(f"Unsupported render format {ext!r}. Choose from {sorted(formats)}")
+        fmt = formats[ext]
+        scene = bpy.context.scene
+        if scene.camera is None:
+            raise ValueError("No active camera. Set scene.camera before rendering.")
+        r = scene.render
+        old = r.filepath, r.image_settings.file_format, r.use_file_extension
+        try:
+            r.filepath, r.image_settings.file_format, r.use_file_extension = str(path), fmt, False
+            invoke("render.render", {"write_still": True})
+        finally:
+            r.filepath, r.image_settings.file_format, r.use_file_extension = old
+    else:
+        if ext not in FORMATS:
+            raise ValueError(f"Unknown format {ext!r}. Try ops {verb} for other formats.")
+        options = {"filepath": str(path)}
+        if verb == "export" and ext in ("glb", "gltf"):
+            options["export_apply"] = True
+            options["export_format"] = 'GLB' if ext == "glb" else 'GLTF_SEPARATE'
+        invoke(FORMATS[ext][verb == "export"], options)
+    if not path.is_file() or not path.stat().st_size:
+        raise OSError(f"Expected file is missing or empty: {path}")
+    result = {"file": str(path), "bytes": path.stat().st_size}
+    if verb == "render" and scene.render.engine == "CYCLES":
+        if _cycles_policy != "SCENE" and _last_device:
+            result["backend"], result["devices"] = _last_device
+        result["persistent"] = scene.render.use_persistent_data
+    return result
+
+
+def dispatch(verb, args, scope, area=None):
+    if verb not in VERBS:
+        raise ValueError(f"Unknown verb {verb!r}. Use help for syntax.")
+    if not isinstance(args, list) or len(args) != len(VERBS[verb].split()):
+        raise ValueError(f"Expected {verb} {VERBS[verb]}")
+    if area is not None and verb != "op":
+        raise ValueError("area is only supported for op")
+    if verb in NAMED:
+        return named(verb, args)
+    if verb == "help":
+        return {"standalone": "probe file.blend",
+                "cycles": "auto (default), scene (manual), cpu, optix, cuda, hip, metal, oneapi",
+                "version": bpy.app.version_string, "verbs": VERBS, "formats": sorted(FORMATS),
+                "shapes": {name: props for name, (_, props) in PRIMITIVES.items()},
+                "other_kinds": ["empty", "mesh", "camera", "area", "sun", "spot", "point"],
+                "stream": {"id": 1, "cmd": "op", "args": ["mesh.primitive_cube_add", {"size": 2}]}}
+    if verb == "new":
+        status = invoke("wm.read_factory_settings", {"use_empty": True})
+        scope.clear()
+        scope.update(bpy=bpy, __name__="__main__")
+        return status
+    if verb == "inspect":
+        return inspect_scene()
+    if verb == "validate":
+        return validate()
+    value = args[0]
+    if verb == "cycles":
+        return cycles(value)
+    if verb in ("open", "save", "render", "import", "export"):
+        result = file_action(verb, value)
+        if verb == "open":
+            scope.clear()
+            scope.update(bpy=bpy, __name__="__main__")
+        return result
+    if verb == "ops":
+        return [name for mod in dir(bpy.ops) for op in dir(getattr(bpy.ops, mod))
+                if value in (name := f"{mod}.{op}")]
+    if verb == "describe":
+        return describe(value)
+    if verb == "op":
+        return invoke_in_context(value, args[1], area)
+    if verb == "frame":
+        bpy.context.scene.frame_set(int(value))
+        return bpy.context.scene.frame_current
+    if verb == "select":
+        layer = bpy.context.view_layer
+        layer.update()
+        obj = layer.objects[value]
+        for other in bpy.context.selected_objects:
+            other.select_set(False)
+        obj.select_set(True)
+        layer.objects.active = obj
+        return obj.name
+    if verb == "get":
+        return resolve(value)
+    if verb == "set":
+        path, _, prop = value.rpartition(".")
+        target = bpy.context.scene if path == "scene" else resolve(path)
+        if prop not in target.bl_rna.properties:
+            raise ValueError(f"Not an RNA property: {value}")
+        setattr(target, prop, args[1])
+        return getattr(target, prop)
+    if verb == "run":
+        runpy.run_path(value, run_name="__main__")
+        return value
+    if verb == "eval":
+        return eval(value, scope)
+    if verb == "script":
+        # Mirror Blender MCP's one-shot namespace and printed result.
+        import io
+        from contextlib import redirect_stdout
+        output = io.StringIO()
+        with redirect_stdout(output):
+            exec(value, {"bpy": bpy})
+        return output.getvalue()
+    if verb == "exec":
+        exec(value, scope)
+        return None
+
+
+def serialize(value):
+    if isinstance(value, bpy.types.ID):
+        return value.name_full
+    if isinstance(value, set):
+        return sorted(value)
+    return list(value)
+
+
+def respond(out, request, scope):
+    ident = verb = None
+    try:
+        if isinstance(request, bytes):
+            request = json.loads(request)
+        if not isinstance(request, dict):
+            raise ValueError("Expected a JSON object")
+        ident = request.get("id")
+        verb = request["cmd"]
+        if unknown := request.keys() - {"cmd", "id", "args", "area"}:
+            raise ValueError(f"Unknown fields: {sorted(unknown)}")
+        result = dispatch(verb, request.get("args", []), scope, request.get("area"))
+        line = json.dumps({"id": ident, "cmd": verb, "ok": True, "result": result},
+                          default=serialize, allow_nan=False, separators=(",", ":"))
+        ok = True
+    except Exception as exc:
+        if verb in ("run", "exec", "eval", "script"):
+            traceback.print_exc()
+        line = json.dumps({"id": ident, "cmd": verb, "ok": False,
+                           "error": {"type": type(exc).__name__, "message": str(exc)}})
+        ok = False
+    print(line, file=out, flush=True)
+    return ok
+
+
+def parse_chain(tokens):
+    commands = []
+    index = 0
+    while index < len(tokens):
+        verb = tokens[index]
+        index += 1
+        if verb not in VERBS:
+            raise ValueError(f"Unknown verb {verb!r}. Use help for syntax.")
+        names = VERBS[verb].split()
+        if len(tokens) - index < len(names):
+            raise ValueError(f"Expected {verb} {VERBS[verb]}")
+        args = tokens[index:index + len(names)]
+        index += len(names)
+        if "json" in names:
+            args[-1] = json.loads(args[-1])
+        commands.append({"cmd": verb, "args": args, "id": len(commands) + 1})
+    return commands
+
+
+def main(output_fd):
+    bpy.app.handlers.render_init.append(_before_render)
+    scope = {"bpy": bpy, "__name__": "__main__"}
+    with os.fdopen(output_fd, "w", encoding="utf-8", newline="\n") as out:
+        if sys.argv[1:] == ["--stream"]:
+            failed = False
+            for line in sys.stdin.buffer:
+                if line.strip() and not respond(out, line, scope):
+                    failed = True
+            return int(failed)
+        try:
+            commands = parse_chain(sys.argv[1:])
+        except ValueError as exc:
+            print(json.dumps({"ok": False, "error": {"type": "Usage", "message": str(exc)}}), file=out)
+            return 2
+        for request in commands:
+            if not respond(out, request, scope):
+                return 1
+        return 0

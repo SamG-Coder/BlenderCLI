@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 set(INC
+  ../blender/blenloader
   ../blender/compositor
   ../blender/compositor/algorithms
   ../blender/compositor/cached_resources
@@ -347,19 +348,6 @@ else()
     # to this, this is to ensure this will be the first code to run once the
     # blender binary has been loaded by the OS.
     target_link_libraries(blender PRIVATE blender_cpu_check)
-  endif()
-  if(WIN32)
-    add_executable(blender-launcher WIN32
-      blender_launcher_win32.c
-      ${CMAKE_SOURCE_DIR}/release/windows/icons/winblender.rc
-    )
-    if(NOT WITH_WINDOWS_EXTERNAL_MANIFEST)
-      target_sources(blender-launcher PRIVATE
-        ${CMAKE_BINARY_DIR}/blender.exe.manifest
-      )
-    endif()
-    target_compile_definitions(blender-launcher PRIVATE -D_UNICODE -DUNICODE)
-    target_link_libraries(blender-launcher Pathcch.lib)
   endif()
 endif()
 
@@ -1114,11 +1102,6 @@ elseif(WIN32)
       FILES ${CMAKE_BINARY_DIR}/blender.exe.manifest
       DESTINATION "."
     )
-    install(
-      FILES ${CMAKE_BINARY_DIR}/blender.exe.manifest
-      DESTINATION "."
-      RENAME blender-launcher.exe.manifest
-    )
   endif()
   windows_install_shared_manifest(
     FILES ${LIBDIR}/epoxy/bin/epoxy-0.dll
@@ -1778,13 +1761,6 @@ elseif(WIN32)
         ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_debug_gpu.cmd
         ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_debug_gpu_glitchworkaround.cmd
         ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_debug_log.cmd
-        ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_factory_startup.cmd
-        ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_factory_startup_opengl.cmd
-        ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_factory_startup_vulkan.cmd
-        ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_startup_opengl.cmd
-        ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_startup_vulkan.cmd
-        ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_oculus.cmd
-        ${CMAKE_SOURCE_DIR}/release/windows/batch/oculus.json
       DESTINATION ${TARGETDIR_EXE}
     )
   endif()
@@ -2205,7 +2181,7 @@ endif()
 if(WIN32 AND NOT WITH_PYTHON_MODULE)
   set(BLENDER_BIN "blender.exe")
   install(
-    TARGETS blender blender-launcher
+    TARGETS blender
     COMPONENT Blender
     DESTINATION "."
   )

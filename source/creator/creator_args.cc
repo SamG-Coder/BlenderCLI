@@ -13,6 +13,12 @@
 #  include <cstdlib>
 #  include <cstring>
 #  include <limits>
+#  include <sstream>
+#  include "BLI_map.hh"
+#  include "BLO_foreach.hh"
+#  include "BLI_serialize.hh"
+#  include "BKE_idtype.hh"
+#  include "BLO_readfile.hh"
 
 #  include "MEM_guardedalloc.h"
 
@@ -662,6 +668,9 @@ static void print_help(bArgs *ba, bool all)
   PRINT("Usage: blender [args ...] [file] [args ...]\n");
   PRINT("\n");
 
+  PRINT("CLI: blender <verb> [arguments] ... | blender --stream\n");
+  PRINT("Fast file index: blender probe file.blend\n");
+  PRINT("Use 'blender help' for verbs. JSON goes to stdout and logs to stderr.\n\n");
   PRINT("Render Options:\n");
   BLI_args_print_arg_doc(ba, "--background");
   BLI_args_print_arg_doc(ba, "--render-anim");
@@ -694,21 +703,6 @@ static void print_help(bArgs *ba, bool all)
   PRINT("Format Options:\n");
   BLI_args_print_arg_doc(ba, "--render-format");
   BLI_args_print_arg_doc(ba, "--use-extension");
-
-  PRINT("\n");
-  PRINT("Animation Playback Options:\n");
-  BLI_args_print_arg_doc(ba, "-a");
-
-  PRINT("\n");
-  PRINT("Window Options:\n");
-  BLI_args_print_arg_doc(ba, "--window-border");
-  BLI_args_print_arg_doc(ba, "--window-maximized");
-  BLI_args_print_arg_doc(ba, "--window-fullscreen");
-  BLI_args_print_arg_doc(ba, "--window-geometry");
-  BLI_args_print_arg_doc(ba, "--start-console");
-  BLI_args_print_arg_doc(ba, "--no-native-pixels");
-  BLI_args_print_arg_doc(ba, "--no-window-frame");
-  BLI_args_print_arg_doc(ba, "--no-window-focus");
 
   PRINT("\n");
   PRINT("Python Options:\n");
@@ -816,7 +810,6 @@ static void print_help(bArgs *ba, bool all)
   BLI_args_print_arg_doc(ba, "--open-last");
   BLI_args_print_arg_doc(ba, "--app-template");
   BLI_args_print_arg_doc(ba, "--factory-startup");
-  BLI_args_print_arg_doc(ba, "--enable-event-simulate");
   PRINT("\n");
   BLI_args_print_arg_doc(ba, "--env-system-datafiles");
   BLI_args_print_arg_doc(ba, "--env-system-scripts");
@@ -833,11 +826,6 @@ static void print_help(bArgs *ba, bool all)
   BLI_args_print_arg_doc(ba, "--help");
   BLI_args_print_arg_doc(ba, "/?");
 
-  /* File type registration (Windows & Linux only). */
-  BLI_args_print_arg_doc(ba, "--register");
-  BLI_args_print_arg_doc(ba, "--register-allusers");
-  BLI_args_print_arg_doc(ba, "--unregister");
-  BLI_args_print_arg_doc(ba, "--unregister-allusers");
   /* Windows only. */
   BLI_args_print_arg_doc(ba, "--qos");
 
@@ -1105,7 +1093,7 @@ static void background_mode_set()
 
 static const char arg_handle_background_mode_set_doc[] =
     "\n"
-    "\tRun in background (often used for UI-less rendering).\n"
+    "\tBackground mode is always active. Kept for compatibility.\n"
     "\n"
     "\tThe audio device is disabled in background-mode by default\n"
     "\tand can be re-enabled by passing in '-setaudio Default' afterwards.";
@@ -1933,15 +1921,6 @@ static int arg_handle_factory_startup_set(int /*argc*/, const char ** /*argv*/, 
   return 0;
 }
 
-static const char arg_handle_enable_event_simulate_doc[] =
-    "\n\t"
-    "Enable event simulation testing feature 'bpy.types.Window.event_simulate'.";
-static int arg_handle_enable_event_simulate(int /*argc*/, const char ** /*argv*/, void * /*data*/)
-{
-  G.f |= G_FLAG_EVENT_SIMULATE;
-  return 0;
-}
-
 static const char arg_handle_env_system_set_doc_datafiles[] =
     "\n\t"
     "Set the " STRINGIFY_ARG(BLENDER_SYSTEM_DATAFILES) " environment variable.";
@@ -1976,235 +1955,6 @@ static int arg_handle_env_system_set(int argc, const char **argv, void * /*data*
   *ch_dst = '\0';
   BLI_setenv(env, argv[1]);
   return 1;
-}
-
-static const char arg_handle_playback_mode_doc[] =
-    "<options> <file(s)>\n"
-    "\tInstead of showing Blender's user interface, this runs Blender as an animation player,\n"
-    "\tto view movies and image sequences rendered in Blender (ignored if '-b' is set).\n"
-    "\n"
-    "\tPlayback Arguments:\n"
-    "\n"
-    "\t-p <sx> <sy>\n"
-    "\t\tOpen with lower left corner at <sx>, <sy>.\n"
-    "\t-m\n"
-    "\t\tRead from disk (Do not buffer).\n"
-    "\t-f <fps> <fps_base>\n"
-    "\t\tSpecify FPS to start with.\n"
-    "\t-j <frame>\n"
-    "\t\tSet frame step to <frame>.\n"
-    "\t-s <frame>\n"
-    "\t\tPlay from <frame>.\n"
-    "\t-e <frame>\n"
-    "\t\tPlay until <frame>.\n"
-    "\t-c <cache_memory>\n"
-    "\t\tAmount of memory in megabytes to allow for caching images during playback.\n"
-    "\t\tZero disables (clamping to a fixed number of frames instead).";
-static int arg_handle_playback_mode(int argc, const char **argv, void * /*data*/)
-{
-  /* Ignore the animation player if `-b` was given first. */
-  if (G.background == 0) {
-    /* Skip this argument (`-a`). */
-    const int exit_code = WM_main_playanim(argc - 1, argv + 1);
-
-    exit(exit_code);
-  }
-
-  return -2;
-}
-
-static const char arg_handle_window_geometry_doc[] =
-    "<sx> <sy> <w> <h>\n"
-    "\tOpen with lower left corner at <sx>, <sy> and width and height as <w>, <h>.";
-static int arg_handle_window_geometry(int argc, const char **argv, void * /*data*/)
-{
-  const char *arg_id = "-p / --window-geometry";
-  int params[4], i;
-
-  if (argc < 5) {
-    fprintf(stderr, "Error: requires four arguments '%s'\n", arg_id);
-    exit(1);
-  }
-
-  for (i = 0; i < 4; i++) {
-    const char *err_msg = nullptr;
-    if (!parse_int(argv[i + 1], nullptr, &params[i], &err_msg)) {
-      fprintf(stderr, "\nError: %s '%s %s'.\n", err_msg, arg_id, argv[1]);
-      exit(1);
-    }
-  }
-
-  WM_init_state_size_set(UNPACK4(params));
-
-  return 4;
-}
-
-static const char arg_handle_native_pixels_set_doc[] =
-    "\n\t"
-    "Do not use native pixel size, for high resolution displays (MacBook 'Retina').";
-static int arg_handle_native_pixels_set(int /*argc*/, const char ** /*argv*/, void * /*data*/)
-{
-  WM_init_native_pixels(false);
-  return 0;
-}
-
-static const char arg_handle_window_border_doc[] =
-    "\n\t"
-    "Force opening with borders, in a normal (non maximized) state.";
-static int arg_handle_window_border(int /*argc*/, const char ** /*argv*/, void * /*data*/)
-{
-  WM_init_state_normal_set();
-  return 0;
-}
-
-static const char arg_handle_window_fullscreen_doc[] =
-    "\n\t"
-    "Force opening full-screen.";
-static int arg_handle_window_fullscreen(int /*argc*/, const char ** /*argv*/, void * /*data*/)
-{
-  WM_init_state_fullscreen_set();
-  return 0;
-}
-
-static const char arg_handle_window_maximized_doc[] =
-    "\n\t"
-    "Force opening maximized.";
-static int arg_handle_window_maximized(int /*argc*/, const char ** /*argv*/, void * /*data*/)
-{
-  WM_init_state_maximized_set();
-  return 0;
-}
-
-static const char arg_handle_no_window_frame_doc[] =
-    "\n\t"
-    "Disable all window decorations (Linux only).";
-static int arg_handle_no_window_frame(int /*argc*/, const char ** /*argv*/, void * /*data*/)
-{
-  WM_init_window_frame_set(false);
-  return 0;
-}
-
-static const char arg_handle_no_window_focus_doc[] =
-    "\n\t"
-    "Open behind other windows and without taking focus.";
-static int arg_handle_no_window_focus(int /*argc*/, const char ** /*argv*/, void * /*data*/)
-{
-  WM_init_window_focus_set(false);
-  return 0;
-}
-
-static const char arg_handle_start_with_console_doc[] =
-    "\n\t"
-    "Start with the console window open (ignored if '-b' is set), (Windows only).";
-static int arg_handle_start_with_console(int /*argc*/, const char ** /*argv*/, void * /*data*/)
-{
-  WM_init_state_start_with_console_set(true);
-  return 0;
-}
-
-static bool arg_handle_extension_registration(const bool do_register, const bool all_users)
-{
-  /* Logic runs in #main_args_handle_registration. */
-#  ifdef WIN32
-  /* This process has been launched with the permissions needed
-   * to register or unregister, so just do it now and then exit. */
-  if (do_register) {
-    BLI_windows_register_blend_extension(all_users);
-  }
-  else {
-    BLI_windows_unregister_blend_extension(all_users);
-  }
-  TerminateProcess(GetCurrentProcess(), 0);
-  return true;
-#  else
-  char *error_msg = nullptr;
-  bool result = WM_platform_associate_set(do_register, all_users, &error_msg);
-  if (error_msg) {
-    fprintf(stderr, "Error: %s\n", error_msg);
-    MEM_delete(error_msg);
-  }
-  return result;
-#  endif
-}
-
-static const char arg_handle_register_extension_doc[] =
-    "\n\t"
-    "Register blend-file extension for current user, then exit (Windows & Linux only).";
-static int arg_handle_register_extension(int argc, const char **argv, void *data)
-{
-  CLG_quiet_set(true);
-  background_mode_set();
-
-#  if !(defined(WIN32) || defined(__APPLE__))
-  if (!main_arg_deferred_is_set()) {
-    main_arg_deferred_setup(arg_handle_register_extension, argc, argv, data);
-    return argc - 1;
-  }
-#  else
-  UNUSED_VARS(argv, data);
-#  endif
-  arg_handle_extension_registration(true, false);
-  return argc - 1;
-}
-
-static const char arg_handle_register_extension_all_doc[] =
-    "\n\t"
-    "Register blend-file extension for all users, then exit (Windows & Linux only).";
-static int arg_handle_register_extension_all(int argc, const char **argv, void *data)
-{
-  CLG_quiet_set(true);
-  background_mode_set();
-
-#  if !(defined(WIN32) || defined(__APPLE__))
-  if (!main_arg_deferred_is_set()) {
-    main_arg_deferred_setup(arg_handle_register_extension_all, argc, argv, data);
-    return argc - 1;
-  }
-#  else
-  UNUSED_VARS(argv, data);
-#  endif
-  arg_handle_extension_registration(true, true);
-  return argc - 1;
-}
-
-static const char arg_handle_unregister_extension_doc[] =
-    "\n\t"
-    "Unregister blend-file extension for current user, then exit (Windows & Linux only).";
-static int arg_handle_unregister_extension(int argc, const char **argv, void *data)
-{
-  CLG_quiet_set(true);
-  background_mode_set();
-
-#  if !(defined(WIN32) || defined(__APPLE__))
-  if (!main_arg_deferred_is_set()) {
-    main_arg_deferred_setup(arg_handle_unregister_extension, argc, argv, data);
-    return argc - 1;
-  }
-#  else
-  UNUSED_VARS(argc, argv, data);
-#  endif
-  arg_handle_extension_registration(false, false);
-  return 0;
-}
-
-static const char arg_handle_unregister_extension_all_doc[] =
-    "\n\t"
-    "Unregister blend-file extension for all users, then exit (Windows & Linux only).";
-static int arg_handle_unregister_extension_all(int argc, const char **argv, void *data)
-{
-  CLG_quiet_set(true);
-  background_mode_set();
-
-#  if !(defined(WIN32) || defined(__APPLE__))
-  if (!main_arg_deferred_is_set()) {
-    main_arg_deferred_setup(arg_handle_unregister_extension_all, argc, argv, data);
-    return argc - 1;
-  }
-#  else
-  UNUSED_VARS(argc, argv, data);
-#  endif
-  arg_handle_extension_registration(false, true);
-  return 0;
 }
 
 static const char arg_handle_qos_set_doc[] =
@@ -2728,6 +2478,76 @@ static int arg_handle_frame_skip_set(int argc, const char **argv, void *data)
   return 0;
 }
 
+int main_cli_probe(const int argc, const char **argv, const int output_fd)
+{
+  /* Use the same handle as library linking. Do not load dependencies, drivers,
+   * startup scripts, user preferences or GPU resources for a file listing. */
+  io::serialize::DictionaryValue reply;
+  reply.append_str("cmd", "probe");
+  reply.append_int("id", 1);
+  ReportList reports;
+  BKE_reports_init(&reports, RPT_STORE);
+  BlendFileReadReport read_reports{};
+  read_reports.reports = &reports;
+  BlendHandle *handle = argc == 3 ? BLO_blendhandle_from_file(argv[2], &read_reports) : nullptr;
+  reply.append_bool("ok", handle != nullptr);
+  int status = EXIT_SUCCESS;
+  if (handle) {
+    auto result = reply.append_dict("result");
+    auto version = result->append_array("version");
+    const int3 numbers = BLO_blendhandle_get_version(handle);
+    for (int i = 0; i < 3; i++) {
+      version->append_int(numbers[i]);
+    }
+    auto blocks = result->append_dict("blocks");
+    /* Visit the block list once, even for files with many distinct ID types. */
+    Map<short, std::shared_ptr<io::serialize::ArrayValue>> groups;
+    BLO_blendhandle_foreach_name(handle, [&](const short code, const char *name) {
+      auto &group = groups.lookup_or_add_cb(
+          code, [&]() { return blocks->append_array(BKE_idtype_idcode_to_name_plural(code)); });
+      group->append_str(name);
+    });
+    BLO_blendhandle_close(handle);
+  }
+  else {
+    auto error = reply.append_dict("error");
+    error->append_str("type", argc == 3 ? "ReadError" : "Usage");
+    char *message = BKE_reports_string(&reports, RPT_WARNING);
+    error->append_str("message", message ? message :
+                                 (argc == 3 ? "Cannot read file" : "Expected probe file.blend"));
+    MEM_SAFE_DELETE(message);
+    status = argc == 3 ? 1 : 2;
+  }
+  BKE_reports_free(&reports);
+  std::ostringstream json;
+  io::serialize::JsonFormatter().serialize(json, reply);
+  FILE *out = fdopen(output_fd, "w");
+  if (!out) {
+    return EXIT_FAILURE;
+  }
+  fprintf(out, "%s\n", json.str().c_str());
+  return fclose(out) == 0 ? status : EXIT_FAILURE;
+}
+
+/* Run in the same execution context as -P, including the active scene and view layer.
+ * Arguments stay in sys.argv. No command text is interpolated into Python code. */
+int main_cli_run(bContext *C, const int output_fd)
+{
+#  ifdef WITH_PYTHON
+  const char *imports[] = {"_bl_cli", nullptr};
+  char expr[64];
+  SNPRINTF(expr, "_bl_cli.main(%d)", output_fd);
+  intptr_t status = EXIT_FAILURE;
+  bool ok;
+  BPY_CTX_SETUP(ok = BPY_run_string_as_intptr(C, imports, expr, nullptr, &status));
+  return ok ? int(status) : EXIT_FAILURE;
+#  else
+  UNUSED_VARS(C, output_fd);
+  fprintf(stderr, "CLI verbs require Blender's embedded Python.\n");
+  return EXIT_FAILURE;
+#  endif
+}
+
 static const char arg_handle_python_file_run_doc[] =
     "<filepath>\n"
     "\tRun the given Python script file.";
@@ -2942,7 +2762,7 @@ static int arg_handle_profile_gpu_set(int /*argc*/, const char ** /*argv*/, void
  * Implementation for #arg_handle_load_last_file, also used by `--open-last`.
  * \return true on success.
  */
-static bool handle_load_file(bContext *C, const char *filepath_arg, const bool load_empty_file)
+static bool handle_load_file(bContext *C, const char *filepath_arg)
 {
   /* Make the path absolute because its needed for relative linked blends to be found. */
   char filepath[FILE_MAX];
@@ -2968,65 +2788,12 @@ static bool handle_load_file(bContext *C, const char *filepath_arg, const bool l
   BKE_reports_free(&reports);
 
   if (success) {
-    if (G.background) {
-      /* Ensure we use 'C->data.scene' for background render. */
-      CTX_wm_window_set(C, nullptr);
-    }
-    return true;
+    CTX_wm_window_set(C, nullptr);
   }
-
-  /* Failed to load file, stop processing arguments if running in background mode. */
-  if (G.background) {
-    /* Set `is_break` if running in the background mode so
-     * blender will return non-zero exit code which then
-     * could be used in automated script to control how
-     * good or bad things are. */
+  else {
     G.is_break = true;
-    return false;
   }
-
-  if (is_directory) {
-    return false;
-  }
-
-  const char *error_msg_generic = "file could not be loaded";
-  const char *error_msg = nullptr;
-
-  if (load_empty_file == false) {
-    error_msg = error_msg_generic;
-  }
-  else if (!BKE_blendfile_extension_check(filepath)) {
-    /* Non-blend. Continue loading and give warning. */
-    G_MAIN->is_read_invalid = true;
-    return true;
-  }
-  else if (BLI_exists(filepath)) {
-    /* When a file is found but can't be loaded, handling it as a new file
-     * could cause it to be unintentionally overwritten (data loss).
-     * Further this is almost certainly not that a user would expect or want.
-     * If they do, they can delete the file beforehand. */
-    error_msg = error_msg_generic;
-  }
-
-  if (error_msg) {
-    fprintf(stderr, "Error: %s, exiting! %s\n", error_msg, filepath);
-    WM_exit(C, EXIT_FAILURE);
-    /* Unreachable, return for clarity. */
-    return false;
-  }
-
-  /* Behave as if a file was loaded, calling "Save" will write to the `filepath` from the CLI.
-   *
-   * WARNING: The path referenced may be incorrect, no attempt is made to validate the path
-   * here or check that writing to it will work. If the users enters the path of a directory
-   * that doesn't exist (for example) saving will fail.
-   * Attempting to create the file at this point is possible but likely to cause more
-   * trouble than it's worth (what with network drives), removable devices ... etc. */
-
-  STRNCPY(G_MAIN->filepath, filepath);
-  printf("... opened default scene instead; saving will write to: %s\n", filepath);
-
-  return true;
+  return success;
 }
 
 int main_args_handle_load_file(int /*argc*/, const char **argv, void *data)
@@ -3039,7 +2806,7 @@ int main_args_handle_load_file(int /*argc*/, const char **argv, void *data)
     fprintf(stderr, "unknown argument, loading as file: %s\n", filepath);
   }
 
-  if (!handle_load_file(C, filepath, true)) {
+  if (!handle_load_file(C, filepath)) {
     return -1;
   }
   return 0;
@@ -3057,7 +2824,7 @@ static int arg_handle_load_last_file(int /*argc*/, const char ** /*argv*/, void 
 
   bContext *C = static_cast<bContext *>(data);
   const RecentFile *recent_file = G.recent_files.first();
-  if (!handle_load_file(C, recent_file->filepath, false)) {
+  if (!handle_load_file(C, recent_file->filepath)) {
     return -1;
   }
   return 0;
@@ -3197,8 +2964,6 @@ void main_args_setup(bContext *C, bArgs *ba, bool all)
                "--disable-liboverride-auto-resync",
                CB(arg_handle_disable_liboverride_auto_resync),
                nullptr);
-
-  BLI_args_add(ba, "-a", nullptr, CB(arg_handle_playback_mode), nullptr);
 
   BLI_args_add(ba, "-d", "--debug", CB(arg_handle_debug_mode_set), ba);
 
@@ -3367,24 +3132,6 @@ void main_args_setup(bContext *C, bArgs *ba, bool all)
 
   BLI_args_add(ba, nullptr, "--app-template", CB(arg_handle_app_template), nullptr);
   BLI_args_add(ba, "-X", "--factory-startup", CB(arg_handle_factory_startup_set), nullptr);
-  BLI_args_add(
-      ba, nullptr, "--enable-event-simulate", CB(arg_handle_enable_event_simulate), nullptr);
-
-  /* Pass: Custom Window Stuff. */
-  BLI_args_pass_set(ba, ARG_PASS_SETTINGS_GUI);
-  BLI_args_add(ba, "-p", "--window-geometry", CB(arg_handle_window_geometry), nullptr);
-  BLI_args_add(ba, "-w", "--window-border", CB(arg_handle_window_border), nullptr);
-  BLI_args_add(ba, "-W", "--window-fullscreen", CB(arg_handle_window_fullscreen), nullptr);
-  BLI_args_add(ba, "-M", "--window-maximized", CB(arg_handle_window_maximized), nullptr);
-  BLI_args_add(ba, nullptr, "--no-window-frame", CB(arg_handle_no_window_frame), nullptr);
-  BLI_args_add(ba, nullptr, "--no-window-focus", CB(arg_handle_no_window_focus), nullptr);
-  BLI_args_add(ba, "-con", "--start-console", CB(arg_handle_start_with_console), nullptr);
-  BLI_args_add(ba, "-r", "--register", CB(arg_handle_register_extension), nullptr);
-  BLI_args_add(ba, nullptr, "--register-allusers", CB(arg_handle_register_extension_all), nullptr);
-  BLI_args_add(ba, nullptr, "--unregister", CB(arg_handle_unregister_extension), nullptr);
-  BLI_args_add(
-      ba, nullptr, "--unregister-allusers", CB(arg_handle_unregister_extension_all), nullptr);
-  BLI_args_add(ba, nullptr, "--no-native-pixels", CB(arg_handle_native_pixels_set), ba);
 
   /* Pass: Disabling Things & Forcing Settings. */
   BLI_args_pass_set(ba, ARG_PASS_SETTINGS_FORCE);

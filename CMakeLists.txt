@@ -184,25 +184,7 @@ set(CMAKE_OPTIMIZE_DEPENDENCIES ON CACHE INTERNAL "")
 option(WITH_BLENDER "Build Blender (disable to build only Cycles stand-alone)." ON)
 mark_as_advanced(WITH_BLENDER)
 
-if(WIN32)
-  option(WITH_BLENDER_THUMBNAILER "\
-Build \"BlendThumb.dll\" helper for Windows explorer integration to support extracting \
-thumbnails from `.blend` files."
-    ON
-  )
-elseif(UNIX AND NOT APPLE)
-  option(WITH_BLENDER_THUMBNAILER "\
-Build stand-alone \"blender-thumbnailer\" command-line thumbnail extraction utility, \
-intended for use by file-managers to extract PNG images from `.blend` files."
-    ON
-  )
-elseif(APPLE)
-  option(WITH_BLENDER_THUMBNAILER "\
-Build \"blender-thumbnailer.appex\" extension for Finder/QuickLook thumbnail \
-support for blend files."
-    ON
-  )
-endif()
+set(WITH_BLENDER_THUMBNAILER OFF CACHE INTERNAL "No shell extension")
 
 option(WITH_INTERNATIONAL "Enable I18N (UI translation)" ON)
 
@@ -304,7 +286,7 @@ Use the system's Bullet library (currently unsupported due to missing features i
 )
 mark_as_advanced(WITH_SYSTEM_BULLET)
 
-option(WITH_XR_OPENXR "Enable VR features through the OpenXR specification" ON)
+set(WITH_XR_OPENXR OFF CACHE INTERNAL "No headset session")
 
 option(WITH_GMP "Enable features depending on GMP (Exact Boolean)" ON)
 option(WITH_MANIFOLD "Enable features depending on Manifold (Fast Robust Boolean)" ON)
@@ -329,65 +311,11 @@ mark_as_advanced(WITH_OPENVDB_3_ABI_COMPATIBLE)
 option(WITH_NANOVDB "Enable usage of NanoVDB data structure for rendering on the GPU" ON)
 option(WITH_HARU "Enable features relying on Libharu (Grease Pencil PDF export)" ON)
 
-# GHOST Windowing Library Options
-option(WITH_GHOST_DEBUG "Enable debugging output for the GHOST library" OFF)
-mark_as_advanced(WITH_GHOST_DEBUG)
-
-option(WITH_GHOST_SDL "\
-Enable building Blender against SDL for windowing rather than the native APIs"
-  OFF
-)
-mark_as_advanced(WITH_GHOST_SDL)
-
-if(UNIX AND NOT (APPLE OR HAIKU))
-  option(WITH_GHOST_X11 "Enable building Blender against X11 for windowing" ON)
-  mark_as_advanced(WITH_GHOST_X11)
-
-  option(WITH_GHOST_WAYLAND "Enable building Blender against Wayland for windowing" ON)
-  mark_as_advanced(WITH_GHOST_WAYLAND)
-
-  if(WITH_GHOST_WAYLAND)
-    option(WITH_GHOST_DBUS "\
-Enable reading desktop settings over DBUS, such as the light/dark theme preference. \
-Requires the `dbus-1` headers at build time."
-      ON
-    )
-    mark_as_advanced(WITH_GHOST_DBUS)
-  endif()
-
-  option(WITH_GHOST_DBUS_DYNLOAD "\
-Enable runtime dynamic loading of `libdbus` (avoids a link time dependency)"
-    ON
-  )
-  mark_as_advanced(WITH_GHOST_DBUS_DYNLOAD)
-
-  if(WITH_GHOST_WAYLAND)
-    option(WITH_GHOST_CSD "Enable client side decorations with Wayland" ON)
-    mark_as_advanced(WITH_GHOST_CSD)
-
-    option(WITH_GHOST_WAYLAND_DYNLOAD "Enable runtime dynamic loading of WAYLAND libraries" ON)
-    mark_as_advanced(WITH_GHOST_WAYLAND_DYNLOAD)
-
-    set(WITH_GHOST_WAYLAND_APP_ID "" CACHE STRING "\
-The application ID used for Blender (the default is used when empty). \
-This can be used to differentiate Blender instances by version or branch for example."
-    )
-    mark_as_advanced(WITH_GHOST_WAYLAND_APP_ID)
-  endif()
-endif()
-
-# Only used for WAYLAND, avoid having to check for WAYLAND everywhere by setting as disabled.
-if(NOT DEFINED WITH_GHOST_CSD)
-  set(WITH_GHOST_CSD OFF)
-endif()
-
-if(WITH_GHOST_X11)
-  option(WITH_GHOST_XDND "Enable drag'n'drop support on X11 using XDND protocol" ON)
-endif()
-
-# Misc...
-option(WITH_HEADLESS "Build without graphical support (renderfarm, server mode only)" OFF)
-mark_as_advanced(WITH_HEADLESS)
+# The CLI retains offscreen graphics contexts and Blender's full application core.
+set(WITH_HEADLESS ON CACHE INTERNAL "Command-line application")
+foreach(backend SDL X11 WAYLAND CSD DBUS XDND)
+  set(WITH_GHOST_${backend} OFF CACHE INTERNAL "No desktop window system")
+endforeach()
 
 option(WITH_QUADRIFLOW "Build with QuadriFlow remesher support" ON)
 
@@ -556,12 +484,8 @@ to make Blender more portable across distributions"
 endif()
 
 # Misc
-if(WIN32 OR APPLE OR ((UNIX AND (NOT HAIKU)) AND WITH_GHOST_WAYLAND))
-  option(WITH_INPUT_IME "Enable Input Method Editor (IME) for complex Asian character input" ON)
-else()
-  set(WITH_INPUT_IME OFF)
-endif()
-option(WITH_INPUT_NDOF "Enable NDOF input devices (SpaceNavigator and friends)" ON)
+set(WITH_INPUT_IME OFF CACHE INTERNAL "No desktop keyboard input")
+set(WITH_INPUT_NDOF OFF CACHE INTERNAL "No desktop navigation device")
 # On Windows and for the Blender application on macOS, portable install
 # is the only supported installation type, so there is no option.
 if(UNIX AND (NOT APPLE OR WITH_PYTHON_MODULE))
@@ -980,7 +904,12 @@ mark_as_advanced(WITH_TRACY)
 
 # OpenGL
 if(NOT APPLE)
-  option(WITH_OPENGL_BACKEND "Enable OpenGL support as graphics backend" ON)
+  if(WIN32)
+    # GHOST_SystemHeadless supports Vulkan offscreen contexts on Windows.
+    set(WITH_OPENGL_BACKEND OFF CACHE INTERNAL "No WGL window")
+  else()
+    option(WITH_OPENGL_BACKEND "Enable OpenGL support as graphics backend" ON)
+  endif()
   mark_as_advanced(WITH_OPENGL_BACKEND)
 else()
   set(WITH_OPENGL_BACKEND OFF)

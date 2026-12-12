@@ -2456,87 +2456,6 @@ static void WM_OT_call_asset_shelf_popover(wmOperatorType *ot)
 /** \name Window/Screen Operators
  * \{ */
 
-/**
- * This poll functions is needed in place of #WM_operator_winactive
- * while it crashes on full screen.
- */
-static bool wm_operator_winactive_normal(bContext *C)
-{
-  wmWindow *win = CTX_wm_window(C);
-  bScreen *screen;
-
-  if (win == nullptr) {
-    return false;
-  }
-  if (!((screen = WM_window_get_active_screen(win)) && (screen->state == SCREENNORMAL))) {
-    return false;
-  }
-  if (G.background) {
-    return false;
-  }
-
-  return true;
-}
-
-static bool wm_operator_winactive_not_full(bContext *C)
-{
-  wmWindow *win = CTX_wm_window(C);
-  bScreen *screen;
-
-  if (win == nullptr) {
-    return false;
-  }
-  if (!((screen = WM_window_get_active_screen(win)) && (screen->state != SCREENFULL))) {
-    return false;
-  }
-  if (G.background) {
-    return false;
-  }
-
-  return true;
-}
-
-/* Included for script-access. */
-static void WM_OT_window_close(wmOperatorType *ot)
-{
-  ot->name = "Close Window";
-  ot->idname = "WM_OT_window_close";
-  ot->description = "Close the current window";
-
-  ot->exec = wm_window_close_exec;
-  ot->poll = WM_operator_winactive;
-}
-
-static void WM_OT_window_new(wmOperatorType *ot)
-{
-  ot->name = "New Window";
-  ot->idname = "WM_OT_window_new";
-  ot->description = "Create a new window";
-
-  ot->exec = wm_window_new_exec;
-  ot->poll = wm_operator_winactive_not_full;
-}
-
-static void WM_OT_window_new_main(wmOperatorType *ot)
-{
-  ot->name = "New Main Window";
-  ot->idname = "WM_OT_window_new_main";
-  ot->description = "Create a new main window with its own workspace and scene selection";
-
-  ot->exec = wm_window_new_main_exec;
-  ot->poll = wm_operator_winactive_normal;
-}
-
-static void WM_OT_window_fullscreen_toggle(wmOperatorType *ot)
-{
-  ot->name = "Toggle Window Fullscreen";
-  ot->idname = "WM_OT_window_fullscreen_toggle";
-  ot->description = "Toggle the current window full-screen";
-
-  ot->exec = wm_window_fullscreen_toggle_exec;
-  ot->poll = WM_operator_winactive;
-}
-
 static wmOperatorStatus wm_exit_blender_exec(bContext *C, wmOperator * /*op*/)
 {
   wm_exit_schedule_delayed(C);
@@ -4357,9 +4276,6 @@ static void WM_OT_stereo3d_set(wmOperatorType *ot)
 
 void wm_operatortypes_register()
 {
-  WM_operatortype_append(WM_OT_window_close);
-  WM_operatortype_append(WM_OT_window_new);
-  WM_operatortype_append(WM_OT_window_new_main);
   WM_operatortype_append(WM_OT_read_history);
   WM_operatortype_append(WM_OT_read_homefile);
   WM_operatortype_append(WM_OT_read_factory_settings);
@@ -4368,7 +4284,6 @@ void wm_operatortypes_register()
   WM_operatortype_append(WM_OT_save_userpref);
   WM_operatortype_append(WM_OT_read_userpref);
   WM_operatortype_append(WM_OT_read_factory_userpref);
-  WM_operatortype_append(WM_OT_window_fullscreen_toggle);
   WM_operatortype_append(WM_OT_quit_blender);
   WM_operatortype_append(WM_OT_open_mainfile);
   WM_operatortype_append(WM_OT_revert_mainfile);
@@ -4387,8 +4302,6 @@ void wm_operatortypes_register()
   WM_operatortype_append(WM_OT_memory_statistics);
   WM_operatortype_append(WM_OT_debug_menu);
   WM_operatortype_append(WM_OT_operator_defaults);
-  WM_operatortype_append(WM_OT_splash);
-  WM_operatortype_append(WM_OT_splash_about);
   WM_operatortype_append(WM_OT_search_menu);
   WM_operatortype_append(WM_OT_search_operator);
   WM_operatortype_append(WM_OT_search_single_menu);

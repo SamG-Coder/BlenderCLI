@@ -134,8 +134,6 @@ class TOPBAR_MT_blender(Menu):
     def draw(self, _context):
         layout = self.layout
 
-        layout.operator("wm.splash")
-        layout.operator("wm.splash_about")
 
         layout.separator()
 
@@ -599,7 +597,6 @@ class TOPBAR_MT_render(Menu):
         layout.separator()
 
         layout.operator("render.view_show", text="View Render")
-        layout.operator("render.play_rendered_anim", text="View Animation")
 
         layout.separator()
 

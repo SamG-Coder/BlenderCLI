@@ -713,10 +713,6 @@ static void wm_file_read_post(bContext *C,
      * we can clear the ImBuf pixel pool storage. */
     IMB_pixel_pool_clear();
 
-    if (!G.background) {
-      /* Remove windows which failed to be added via #WM_check. */
-      wm_window_ghostwindows_remove_invalid(C, wm);
-    }
     CTX_wm_window_set(C, wm->windows.first());
   }
 
@@ -3035,7 +3031,6 @@ static wmOperatorStatus wm_homefile_read_exec(bContext *C, wmOperator *op)
   char app_template_buf[sizeof(U.app_template)];
   const char *app_template;
   PropertyRNA *prop_app_template = RNA_struct_find_property(op->ptr, "app_template");
-  const bool use_splash = !use_factory_settings && RNA_boolean_get(op->ptr, "use_splash");
   const bool use_empty_data = RNA_boolean_get(op->ptr, "use_empty");
 
   if (prop_app_template && RNA_property_is_set(op->ptr, prop_app_template)) {
@@ -3070,10 +3065,6 @@ static wmOperatorStatus wm_homefile_read_exec(bContext *C, wmOperator *op)
   read_homefile_params.filepath_startup_override = filepath;
   read_homefile_params.app_template_override = app_template;
   wm_homefile_read(C, &read_homefile_params, op->reports);
-
-  if (use_splash) {
-    WM_init_splash(C);
-  }
 
   if (use_userdef) {
     wm_userpref_read_exceptions(&U, &U_backup);

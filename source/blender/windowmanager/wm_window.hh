@@ -28,7 +28,6 @@ struct wmWindowManager;
  * \note #bContext can be null in background mode because we don't
  * need to event handling.
  */
-void wm_ghost_init(bContext *C);
 void wm_ghost_init_background();
 void wm_ghost_exit();
 
@@ -81,26 +80,6 @@ void wm_window_close_request(bContext *C, wmWindowManager *wm, wmWindow *win);
  */
 void wm_window_close(bContext *C, wmWindowManager *wm, wmWindow *win);
 
-/**
- * Initialize #wmWindow without `ghostwin`, open these and clear.
- *
- * Window size is read from window, if 0 it uses prefsize
- * called in #WM_check, also initialize stuff after file read.
- *
- * \warning After running, `win->ghostwin` can be NULL in rare cases
- * (where OpenGL driver fails to create a context for eg).
- * We could remove them with #wm_window_ghostwindows_remove_invalid
- * but better not since caller may continue to use.
- * Instead, caller needs to handle the error case and cleanup.
- */
-void wm_window_ghostwindows_ensure(wmWindowManager *wm);
-/**
- * Call after #wm_window_ghostwindows_ensure or #WM_check
- * (after loading a new file) in the unlikely event a window couldn't be created.
- */
-void wm_window_ghostwindows_remove_invalid(bContext *C, wmWindowManager *wm);
-void wm_window_events_process(const bContext *C);
-
 void wm_window_clear_drawable(wmWindowManager *wm);
 void wm_window_make_drawable(wmWindowManager *wm, wmWindow *win);
 /**
@@ -134,11 +113,6 @@ void wm_window_timers_delete_removed(wmWindowManager *wm);
 
 /* *************** window operators ************** */
 
-wmOperatorStatus wm_window_close_exec(bContext *C, wmOperator *op);
-/**
- * Full-screen operator callback.
- */
-wmOperatorStatus wm_window_fullscreen_toggle_exec(bContext *C, wmOperator *op);
 /**
  * Call the quit confirmation prompt or exit directly if needed. The use can
  * still cancel via the confirmation popup. Also, this may not quit Blender
@@ -147,9 +121,6 @@ wmOperatorStatus wm_window_fullscreen_toggle_exec(bContext *C, wmOperator *op);
  * \param win: The window to show the confirmation popup/window in.
  */
 void wm_quit_with_optional_confirmation_prompt(bContext *C, wmWindow *win) ATTR_NONNULL();
-
-wmOperatorStatus wm_window_new_exec(bContext *C, wmOperator *op);
-wmOperatorStatus wm_window_new_main_exec(bContext *C, wmOperator *op);
 
 void wm_test_autorun_revert_action_set(wmOperatorType *ot, PointerRNA *ptr);
 void wm_test_autorun_warning(bContext *C);

@@ -1,0 +1,13 @@
+{"cmd":"add","args":["cube","Body",{"location":[0,0,0.5],"dimensions":[4,1.8,1]}]}
+{"cmd":"modifier","args":["Body","BEVEL",{"width":0.1,"segments":4}]}
+{"cmd":"material","args":["Body","Paint",{"Base Color":[0.75,0.05,0.01,1],"Metallic":0.45,"Roughness":0.2}]}
+{"cmd":"add","args":["camera","Camera",{"location":[6,-7,4],"shape":{"lens":55}}]}
+{"cmd":"aim","args":["Camera",[0,0,0.5]]}
+{"cmd":"add","args":["area","Key",{"location":[2,-3,5],"shape":{"energy":750,"size":5}}]}
+{"cmd":"aim","args":["Key",[0,0,0]]}
+{"cmd":"key","args":["Body","location",1]}
+{"cmd":"edit","args":["Body",{"location":[3,0,0.5]}]}
+{"cmd":"key","args":["Body","location",25]}
+{"cmd":"frame","args":[1]}
+{"cmd":"validate"}
+{"cmd":"inspect"}

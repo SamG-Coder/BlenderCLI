@@ -26,6 +26,7 @@
 #include "BKE_main.hh"
 #include "BKE_preview_image.hh"
 
+#include "BLO_foreach.hh"
 #include "BLO_readfile.hh"
 
 #include "readfile.hh"
@@ -117,6 +118,29 @@ static bool blendhandle_load_id_data_and_validate(FileData *fd,
     return false;
   }
   return true;
+}
+
+void BLO_blendhandle_foreach_name(BlendHandle *handle,
+                                 FunctionRef<void(short code, const char *name)> visit)
+{
+  FileData *fd = reinterpret_cast<FileData *>(handle);
+  for (BHead *head = blo_bhead_first(fd); head; head = blo_bhead_next(fd, head)) {
+    if (head->code == BLO_CODE_ENDB) {
+      break;
+    }
+    const short code = short(head->code);
+    if (head->code != code || !BKE_idtype_idcode_is_valid(code) ||
+        !BKE_idtype_idcode_is_linkable(code))
+    {
+      continue;
+    }
+    const char *name;
+    short flags;
+    AssetMetaData *asset;
+    if (blendhandle_load_id_data_and_validate(fd, head, false, name, flags, asset, nullptr)) {
+      visit(code, name + 2);
+    }
+  }
 }
 
 LinkNode *BLO_blendhandle_get_datablock_names(BlendHandle *bh,

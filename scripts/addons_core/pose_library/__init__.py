@@ -23,13 +23,11 @@ bl_info = {
 from typing import List, Tuple
 
 _need_reload = "operators" in locals()
-from . import gui, keymaps, operators
+from . import operators
 
 if _need_reload:
     import importlib
 
-    gui = importlib.reload(gui)
-    keymaps = importlib.reload(keymaps)
     operators = importlib.reload(operators)
 
 import bpy
@@ -41,13 +39,9 @@ def register() -> None:
     bpy.types.WindowManager.poselib_previous_action = bpy.props.PointerProperty(type=bpy.types.Action)
 
     operators.register()
-    keymaps.register()
-    gui.register()
 
 
 def unregister() -> None:
-    gui.unregister()
-    keymaps.unregister()
     operators.unregister()
 
     try:
