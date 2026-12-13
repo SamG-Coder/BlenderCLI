@@ -550,6 +550,9 @@ void BPY_python_start(bContext *C, int argc, const char **argv)
       if (py_path_bundle.has_value()) {
 
 #  ifdef __APPLE__
+        /* Bytecode caches written beside bundled modules invalidate the app signature. */
+        config.write_bytecode = 0;
+
         /* Mac-OS allows file/directory names to contain `:` character
          * (represented as `/` in the Finder) but current Python lib (as of release 3.1.1)
          * doesn't handle these correctly. */
