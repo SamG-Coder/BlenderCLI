@@ -315,6 +315,7 @@ set(SRC
   BLI_math_mpq.hh
   BLI_math_quaternion.hh
   BLI_math_quaternion_types.hh
+  BLI_math_radial_field.hh
   BLI_math_rotation.hh
   BLI_math_rotation_c.hh
   BLI_math_rotation_legacy.hh

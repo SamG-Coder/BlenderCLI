@@ -45,10 +45,18 @@ The [surface editing guide](SURFACES.md) covers curvature and reflection optimis
 | `align` | Measure or match sampled second- or third-order boundary derivatives across several quad strips in one solve. |
 | `trim` | Cut an editable insert, optional holes and a separate surround from a Coons surface. |
 | `reconstruct` | Recover calibrated normal targets from registered linear measurements under different known lights. |
-| `fit` | Fit existing independent meshes in `objects` from world-space `source` landmarks to `target` landmarks. Use `radius` for the distance of influence, `pins` for fixed positions and `mirror` for reflection across world X zero. This directly edits mesh positions. Use Object Mode and single-user meshes without shape keys. |
+| `fit` | Move world-space `source` landmarks to `target` landmarks on the meshes in `objects`. Set `radius` for falloff, `core_radius` for rigid translation, `pins` for fixed positions or `mirror` for reflection across world X zero. Use editable single-user meshes in Object Mode. |
+| `tape` | Store or read the length of a material path or a closed plane section by `name` and `label`. |
+| `resize` | Fit several measured lengths at once with a shared deformation field. |
+| `morph` | Blend overlapping regions from corresponding example meshes or explicit modes. Fit lengths and vertex positions. |
+| `bind` | Store a correspondence between a follower and its source surface. |
+| `transfer` | Update bound meshes in dependency order. |
+| `lod` | Create a lower-detail mesh bound to its source. Preserve open boundary vertices and edges by default. |
 | `section` | Slice `name` perpendicular to `axis` X, Y or Z at each value in `at`. Reports projected bounds, spans and summed intersection length. Lower-inclusive and upper-exclusive handling avoids counting coplanar edges twice. Disjoint loops contribute to one total length. |
 | `audit` | Count components, wire edges, open boundaries, inconsistent winding, overfull edges, degenerate triangles, face sizes and edge-length percentiles. Signed volume is available for closed, consistently oriented faces. Set `intersections` to true to check nonadjacent triangles with a bounding volume hierarchy. |
 | `gap` | Report distances from source vertices to the target surface and intersecting triangle pairs. Reverse the arguments to sample the other direction. This is a sampled diagnostic. It does not compute a guaranteed minimum clearance or certify that neither solid encloses the other. |
+
+See [editing assemblies](ASSEMBLIES.md) for shape keys, armatures, contact checks, the six assembly commands and a working Python example.
 
 ### Inspect reflected surfaces
 

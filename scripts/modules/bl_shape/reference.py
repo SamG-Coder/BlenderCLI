@@ -199,6 +199,7 @@ def match(
     regularization=0.01,
     thickness=(),
     strict=True,
+    **edit,
 ):
     """Minimize sampled support discrepancies with an analytic active-set Jacobian."""
     from .deform import Batch
@@ -211,7 +212,7 @@ def match(
     number(regularization, "regularization")
     if not 2 <= len(views) <= 32:
         raise ValueError("Provide 2..32 calibrated views")
-    batch = Batch(objects)
+    batch = Batch(objects, allow_keys=True)
     before = np.vstack([s.before for s in batch.values()])
     angle = np.arange(directions) * (2 * np.pi / directions)
     axes = np.column_stack((np.cos(angle), np.sin(angle)))
@@ -290,7 +291,7 @@ def match(
     final = evaluate(np.vstack([state.xyz for state in batch.values()]))[0]
     if rms(final) > tolerance:
         raise ValueError(f"Thickness constraints violate image fit ({rms(final):g} px)")
-    return batch.commit(strict or bool(layers)) | {
+    return batch.commit(strict or bool(layers), **edit) | {
         "controls": len(centers),
         "iterations": step,
         "initial_rms_px": initial,

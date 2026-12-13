@@ -6,9 +6,10 @@ from dataclasses import dataclass, field
 import bpy
 import numpy as np
 
-from .audit import coordinates
+from .audit import coordinates, tree
 from .geometry import LandmarkField
-from .surface import validate_mesh
+from .surface import unchanged_triangles, validate_mesh
+from .transport import mesh_writes, publish, rest_write
 
 
 @dataclass
@@ -35,13 +36,15 @@ class MeshState:
         self.xyz = self.local @ self.matrix[:3, :3].T + self.matrix[:3, 3]
 
 
-def snapshot(name, editable=True):
+def snapshot(name, editable=True, *, allow_keys=False):
     obj = bpy.context.scene.objects[name]
     if obj.type != "MESH":
         raise ValueError(f"{name} must be a mesh")
     mesh = obj.data
-    if editable and (mesh.shape_keys or mesh.users > 1 or not mesh.is_editable):
-        raise ValueError(f"{name} requires an editable single-user mesh without shape keys")
+    if editable and (mesh.users > 1 or not mesh.is_editable):
+        raise ValueError(f"{name} requires an editable single-user mesh")
+    if editable and mesh.shape_keys and not allow_keys:
+        raise ValueError(f"{name} requires a mesh without shape keys")
     matrix = np.array(obj.matrix_world, dtype=np.float64)
     inverse = np.linalg.inv(matrix)
     before = coordinates(mesh, matrix)
@@ -62,13 +65,18 @@ def snapshot(name, editable=True):
 
 
 class Batch(dict):
-    def __init__(self, objects):
+    def __init__(self, objects, *, allow_keys=False, allow_empty=False):
         if bpy.context.mode != "OBJECT":
             raise ValueError("Fitting requires Object Mode")
-        if not isinstance(objects, list) or not objects or len(set(objects)) != len(objects):
+        if (
+            not isinstance(objects, list)
+            or (not objects and not allow_empty)
+            or len(set(objects)) != len(objects)
+        ):
             raise ValueError("Expected distinct mesh names")
         bpy.context.view_layer.update()
-        super().__init__((name, snapshot(name)) for name in objects)
+        super().__init__((name, snapshot(name, allow_keys=allow_keys)) for name in objects)
+        self.field = None
         self.readonly = {}
 
     def reference(self, name):
@@ -79,6 +87,7 @@ class Batch(dict):
         return self.readonly[name]
 
     def apply(self, field):
+        self.field = field
         minimum = field.check_centers()
         for state in self.values():
             minimum = min(minimum, field.min_determinant(state.before))
@@ -106,58 +115,122 @@ class Batch(dict):
             raise ValueError("Only one rule per moving surface")
         reports = []
         while pending:
-            i = next((i for i, v in enumerate(pending) if v.get("base") not in keys or not v.get("base")), None)
+            i = next(
+                (i for i, v in enumerate(pending) if v.get("base") not in keys or not v.get("base")), None
+            )
             if i is None:
                 raise ValueError("Circular thickness dependencies")
             keys.pop(i)
             reports.append(constrain(self, **pending.pop(i)))
         return reports
 
-    def commit(self, strict, *, preview=False):
-        if type(strict) is not bool:
-            raise ValueError("strict must be boolean")
+    def commit(
+        self,
+        strict,
+        *,
+        preview=False,
+        allow_existing_contacts=False,
+        check_pairs=(),
+        followers=(),
+        armatures=(),
+    ):
+        """Preflight every write before publishing topology-preserving edits as one unit."""
+        if any(type(v) is not bool for v in (strict, preview, allow_existing_contacts)):
+            raise ValueError("Validation and preview switches must be boolean")
+        for names in (armatures, followers):
+            if not isinstance(names, (list, tuple)) or len(set(names)) != len(names):
+                raise ValueError("Supply distinct object names")
+        if armatures and self.field is None:
+            raise ValueError("Armatures require a continuous deformation field")
+        if followers:
+            from .bindings import propagate
+
+            propagate(self, followers)
+        if not isinstance(check_pairs, (list, tuple)):
+            raise TypeError("check_pairs must be a list of mesh pairs")
         planned = []
-        total, peak = 0, 0.0
-        for state in self.values():
-            obj = state.obj
+        total, peak, existing, keys, normals = 0, 0.0, 0, 0, 0
+        triangles = {}
+        for name, state in self.items():
+            mesh = state.obj.data
             if state.local is None:
                 state.stage()
-            coords = state.local.ravel()
-            original = np.empty_like(coords)
-            obj.data.vertices.foreach_get("co", original)
-            if strict:
-                temp = obj.data.copy()
+            original = np.empty_like(state.local)
+            mesh.vertices.foreach_get("co", original.ravel())
+            if strict or allow_existing_contacts or check_pairs:
+                temp = mesh.copy()
                 try:
-                    temp.vertices.foreach_set("co", coords)
-                    validate_mesh(temp)
+                    temp.vertices.foreach_set("co", state.local.ravel())
+                    reversed_axes = np.linalg.det(state.matrix[:3, :3]) < 0
+                    source = state.tris[:, ::-1] if reversed_axes else state.tris
+                    baseline = (original, source) if allow_existing_contacts else None
+                    report = {}
+                    _, tri = validate_mesh(temp, baseline=baseline, report=report)
+                    triangles[name] = tri[:, ::-1] if reversed_axes else tri
+                    existing += report["existing_contacts"]
                 finally:
                     bpy.data.meshes.remove(temp)
-            planned.append((obj.data, coords, original))
+            transform = None if name in followers else self.field
+            writes, key_count, normal_count = mesh_writes(state, original, transform)
+            planned.extend(writes)
+            keys += key_count
+            normals += normal_count
             peak = max(peak, float(np.linalg.norm(state.xyz - state.before, axis=1).max()))
             total += len(state.local)
-        result = {"objects": list(self), "vertices": total, "max_move": peak}
-        if preview:
-            return result
-        try:
-            for mesh, coords, _ in planned:
-                mesh.vertices.foreach_set("co", coords)
-                mesh.update()
-        except Exception:
-            for mesh, _, original in planned:
-                mesh.vertices.foreach_set("co", original)
-                mesh.update()
-            raise
-        return result
+        cache = {}
+        for pair in check_pairs:
+            if not isinstance(pair, (list, tuple)) or len(pair) != 2 or pair[0] == pair[1]:
+                raise ValueError("Each contact check needs two distinct meshes")
+            for name in pair:
+                if name not in cache:
+                    state = self.reference(name)
+                    tri = triangles.get(name, state.tris)
+                    fixed = unchanged_triangles(state.before, state.tris, state.xyz, tri)
+                    cache[name] = tree(state.xyz, tri), fixed
+            (a, fixed_a), (b, fixed_b) = (cache[name] for name in pair)
+            for i, j in a.overlap(b):
+                if not (allow_existing_contacts and fixed_a[i] and fixed_b[j]):
+                    raise ValueError(f"Meshes {pair[0]} and {pair[1]} intersect at triangles {i} and {j}")
+                existing += 1
+        joints = 0
+        for name in armatures:
+            item = rest_write(name, self.field)
+            joints += len(item.after)
+            planned.append(item)
+        if not preview:
+            publish(planned)
+        return {
+            "objects": list(self),
+            "vertices": total,
+            "max_move": peak,
+            "existing_contacts": existing,
+            "key_blocks": keys,
+            "custom_normals": normals,
+            "bones": joints,
+            "preview": preview,
+        }
 
 
-def fit(objects, source, target, radius, pins=(), mirror=False, *, thickness=(), strict=False):
-    batch = Batch(objects)
-    field = LandmarkField(source, target, radius, pins, mirror)
+def fit(
+    objects,
+    source,
+    target,
+    radius,
+    pins=(),
+    mirror=False,
+    *,
+    core_radius=0.0,
+    thickness=(),
+    strict=False,
+    **edit,
+):
+    batch = Batch(objects, allow_keys=True)
+    field = LandmarkField(source, target, radius, pins, mirror, core_radius=core_radius)
     minimum = batch.apply(field)
     if thickness:
         batch.protect(field.centers, radius)
     layers = batch.layers(thickness)
-    return batch.commit(strict or bool(layers)) | {
+    return batch.commit(strict or bool(layers), **edit) | {
         "minimum_sampled_determinant": minimum,
         "landmark_error": float(abs(field(source) - target).max()),
         "thickness": layers,

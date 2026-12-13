@@ -25,7 +25,9 @@ The second command generates two analytic PNG masks, fits a sphere to them and w
 
 Topology commands work on **evaluated** meshes. They bake world transforms and modifiers into a new object while leaving inputs in the scene. Hide or remove the inputs before rendering or exporting the result. Material slots, named UV layers and vertex groups are carried across. A new object has no original modifiers, skeleton, drivers or shape keys.
 
-Deformation commands work on the **base** mesh in Object Mode. They require editable single-user meshes without shape keys. Stage all objects together. If any requested constraint or validation fails, no staged positions are written. `solve` and `match` check for degenerate triangles and non-adjacent triangle intersections per object by default. The original `fit` accepts `strict:true` to enable this check. A thickness rule always enables it. Cross-object checks are specific to declared layers. Use `shape gap` for other pairs. Modifiers can change the evaluated result, so inspect it afterwards.
+Deformation commands work on editable, single-user **base** meshes in Object Mode. Stage related objects together. A failed constraint or validation leaves staged positions unpublished. `solve` and `match` check for degenerate triangles and non-adjacent triangle intersections by default. Set `strict` to true for the same checks in `fit`. Thickness rules always enable them. Declare `check_pairs` for additional cross-object checks. Use `shape gap` to inspect the evaluated result after modifiers.
+
+The [assembly guide](ASSEMBLIES.md) covers key and normal transport, optional rest joints, measured lengths, regional examples and persistent bindings. Standalone `shape thickness` still requires meshes without shape keys. Use the `thickness` option on `fit`, `solve` or `match` when deforming keyed meshes.
 
 ## Assemble a surface
 

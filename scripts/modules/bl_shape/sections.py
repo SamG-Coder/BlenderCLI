@@ -43,14 +43,12 @@ def describe(ring):
     }
 
 
-def contours(edges, ends, live):
+def trace_loops(edges, live):
     # Match endpoints by source edge identity, avoiding a distance threshold
     # that can collapse thin folds. An exact vertex hit has key (i,i).
     adjacent = {}
-    uv = {}
-    for edge, segment in zip(edges[live], ends[live]):
+    for edge in edges[live]:
         a, b = map(tuple, edge)
-        uv[a], uv[b] = segment
         adjacent.setdefault(a, []).append(b)
         adjacent.setdefault(b, []).append(a)
     unseen = set(adjacent)
@@ -73,13 +71,33 @@ def contours(edges, ends, live):
             open_count += 1
             continue
         prev, key = start, adjacent[start][0]
-        path = [uv[start]]
+        path = [start]
         while key != start:
-            path.append(uv[key])
+            path.append(key)
             a, b = adjacent[key]
             prev, key = key, (b if a == prev else a)
-        loops.append(describe(np.array(path)))
+        loops.append(path)
+    return loops, open_count
+
+
+def contours(edges, ends, live):
+    loops, open_count = trace_loops(edges, live)
+    uv = {tuple(e): p for e, p in zip(edges[live].reshape(-1, 2), ends[live].reshape(-1, 2))}
+    loops = [describe(np.array([uv[key] for key in loop])) for loop in loops]
     return {"loops": sorted(loops, key=lambda item: -item["area"]), "unresolved_components": open_count}
+
+
+def crossings(values, tris, height):
+    """Half-open plane cut. Coincident endpoints are identified by vertex ID."""
+    along = values[tris]
+    hit = tris[(along.min(axis=1) <= height) & (along.max(axis=1) > height)]
+    above = values[hit] > height
+    mask = above != np.roll(above, -1, axis=1)
+    i, j = hit[mask], np.roll(hit, -1, axis=1)[mask]
+    t = (height - values[i]) / (values[j] - values[i])
+    edges = np.column_stack((np.where(t == 1, j, i), np.where(t == 0, i, j)))
+    edges.sort(axis=1)
+    return edges.reshape(-1, 2, 2), i, j, t
 
 
 def sections(xyz, tris, at, axis="Z", loops=False):
@@ -87,20 +105,13 @@ def sections(xyz, tris, at, axis="Z", loops=False):
         raise ValueError("Provide 1..512 plane offsets and a boolean loops")
     basis = frame(axis)
     local = xyz @ basis.T
-    along = local[tris, 2]
-    low, high = along.min(axis=1), along.max(axis=1)
     cuts = []
     for height in at:
         if type(height) not in (float, int) or not np.isfinite(height):
             raise ValueError("Use finite numeric plane coordinates")
-        # Half-open intervals avoid counting both sides of a coplanar edge.
-        hit = tris[(low <= height) & (high > height)]
-        above = local[hit, 2] > height
-        mask = above != np.roll(above, -1, axis=1)
-        i, j = hit[mask], np.roll(hit, -1, axis=1)[mask]
+        edges, i, j, t = crossings(local[:, 2], tris, height)
         a = local[i]
         delta = local[j] - a
-        t = (height - a[:, 2]) / delta[:, 2]
         segments = (a[:, :2] + delta[:, :2] * t[:, None]).reshape(-1, 2, 2)
         lengths = np.linalg.norm(segments[:, 1] - segments[:, 0], axis=1)
         live = lengths > 1.0e-12
@@ -113,9 +124,9 @@ def sections(xyz, tris, at, axis="Z", loops=False):
                 spans=np.ptp(projected, axis=0).tolist(),
             )
         if loops:
-            edges = np.column_stack((np.where(t == 1, j, i), np.where(t == 0, i, j)))
-            edges.sort(axis=1)
-            cut.update(contours(edges.reshape(-1, 2, 2), segments, live))
+            cut.update(contours(edges, segments, live))
         cuts.append(cut)
-    axes = "".join("XYZ"[i] for i in basis[:2].argmax(axis=1)) if isinstance(axis, str) else basis[:2].tolist()
+    axes = (
+        "".join("XYZ"[i] for i in basis[:2].argmax(axis=1)) if isinstance(axis, str) else basis[:2].tolist()
+    )
     return {"axis": axis if isinstance(axis, str) else basis[2].tolist(), "span_axes": axes, "cuts": cuts}

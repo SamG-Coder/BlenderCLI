@@ -326,14 +326,28 @@ def solve_points(
     }
 
 
-def solve(objects, landmarks, radius, *, thickness=(), strict=True, **options):
+def solve(
+    objects,
+    landmarks,
+    radius,
+    *,
+    thickness=(),
+    strict=True,
+    core_radius=0.0,
+    preview=False,
+    allow_existing_contacts=False,
+    check_pairs=(),
+    followers=(),
+    armatures=(),
+    **options,
+):
     """Resolve surface anchors, solve their positions, then fit all meshes in one transaction."""
     from .deform import Batch
     from .geometry import LandmarkField
 
     if not isinstance(landmarks, dict) or not 0 < len(landmarks) <= 512:
         raise ValueError("Expected 1..512 named landmarks")
-    batch = Batch(objects)
+    batch = Batch(objects, allow_keys=True)
     coords = {}
     for key, ref in landmarks.items():
         if isinstance(ref, dict):
@@ -345,13 +359,20 @@ def solve(objects, landmarks, radius, *, thickness=(), strict=True, **options):
             ref = state.before[i]
         coords[key] = ref
     target, stats = solve_points(coords, **options)
-    field = LandmarkField(list(coords.values()), target, radius)
+    field = LandmarkField(list(coords.values()), target, radius, core_radius=core_radius)
     minimum = batch.apply(field)
     if thickness:
         batch.protect(field.centers, radius)
     layers = batch.layers(thickness)
     return (
-        batch.commit(strict or bool(layers))
+        batch.commit(
+            strict or bool(layers),
+            preview=preview,
+            allow_existing_contacts=allow_existing_contacts,
+            check_pairs=check_pairs,
+            followers=followers,
+            armatures=armatures,
+        )
         | stats
         | {"minimum_sampled_determinant": minimum, "thickness": layers}
     )

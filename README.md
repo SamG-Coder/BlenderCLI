@@ -45,7 +45,7 @@ For interactive agents, send a UTF-8 JSON object per line to stdin, flush, and r
 
 ## Procedural shapes
 
-From a build containing the [shape tools](cli/SHAPES.md), run `shape help` for general surfaces and measurements or `human help` for the original head study. Both groups work in command chains, Python files and streamed requests. The [constraint guide](cli/CONSTRAINTS.md) covers seam welding, curvature, wall thickness, proportions, calibrated images, adaptive refinement and feature loops. Use the matching source and installed modules together.
+From a build containing the [shape tools](cli/SHAPES.md), run `shape help` for general surfaces and measurements or `human help` for the original head study. Both groups work in command chains, Python files and streamed requests. The [constraint guide](cli/CONSTRAINTS.md) covers seam welding, curvature, wall thickness, proportions, calibrated images, adaptive refinement and feature loops. See [editing assemblies](cli/ASSEMBLIES.md) to fit regional shapes and keep keys, attachments and detail levels in sync. Use the matching source and installed modules together.
 
 ```powershell
 .\blender.exe human head '{"seed":17}' shape audit '{"name":"Head","intersections":true}' save out/head.blend

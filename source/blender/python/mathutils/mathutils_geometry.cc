@@ -13,10 +13,13 @@
 
 /* Used for PolyFill */
 #ifndef MATH_STANDALONE /* define when building outside blender */
+#  include "BLI_array.hh"
 #  include "BLI_boxpack_2d.hh"
 #  include "BLI_convexhull_2d.hh"
 #  include "BLI_delaunay_2d.hh"
 #  include "BLI_listbase.hh"
+#  include "BLI_math_radial_field.hh"
+#  include "BLI_task.hh"
 
 #  include "BKE_curve.hh"
 #  include "BKE_displist.h"
@@ -2001,6 +2004,100 @@ static PyObject *M_Geometry_delaunay_2d_cdt(PyObject * /*self*/, PyObject *args)
   return ret_value;
 }
 
+namespace {
+
+/* Read contiguous rows without a dependency on NumPy, alignment or aliasing assumptions. */
+struct DoubleRows {
+  Py_buffer view = {};
+
+  ~DoubleRows()
+  {
+    if (view.obj) {
+      PyBuffer_Release(&view);
+    }
+  }
+
+  bool acquire(PyObject *object)
+  {
+    if (PyObject_GetBuffer(object, &view, PyBUF_FORMAT | PyBUF_C_CONTIGUOUS) < 0) {
+      return false;
+    }
+    if (view.ndim != 2 || view.shape[1] != 3 || view.itemsize != sizeof(double) ||
+        !STREQ(view.format, "d"))
+    {
+      PyErr_SetString(PyExc_ValueError,
+                      "Expected a contiguous native double array of shape (N, 3)");
+      return false;
+    }
+    return true;
+  }
+
+  double3 row(int64_t index) const
+  {
+    double3 value;
+    static_assert(sizeof(value) == 3 * sizeof(double));
+    memcpy(&value, static_cast<const char *>(view.buf) + index * sizeof(value), sizeof(value));
+    return value;
+  }
+};
+
+}  // namespace
+
+PyDoc_STRVAR(
+    M_Geometry_radial_field_doc,
+    ".. function:: radial_field(points, centers, coefficients, radius, core_radius=0, "
+    "jacobian=False, /)\n"
+    "\n"
+    "   Evaluate a compact displacement field on contiguous (N, 3) native doubles.\n"
+    "   Coefficients are Wendland weights, or translations for disjoint rigid cores.\n"
+    "   Return packed native double positions or row-major 3 by 3 spatial derivatives.\n");
+static PyObject *M_Geometry_radial_field(PyObject * /*self*/, PyObject *args)
+{
+  PyObject *xyz, *centers, *offsets;
+  double radius, core = 0.0;
+  int jacobian = 0;
+  if (!PyArg_ParseTuple(
+          args, "OOOd|dp:radial_field", &xyz, &centers, &offsets, &radius, &core, &jacobian))
+  {
+    return nullptr;
+  }
+  DoubleRows x, c, a;
+  if (!x.acquire(xyz) || !c.acquire(centers) || !a.acquire(offsets)) {
+    return nullptr;
+  }
+  const Py_ssize_t count = c.view.shape[0];
+  if (count < 1 || count != a.view.shape[0] || !std::isfinite(radius) ||
+      !(core >= 0.0 && radius > core))
+  {
+    PyErr_SetString(PyExc_ValueError, "Expected matching handles and 0 <= core_radius < radius");
+    return nullptr;
+  }
+  const Py_ssize_t stride = (jacobian ? 3 : 1) * sizeof(double3);
+  const Py_ssize_t size = x.view.shape[0];
+  if (size > PY_SSIZE_T_MAX / stride) {
+    return PyErr_NoMemory();
+  }
+  Array<double3> locations(count), coefficients(count);
+  for (const int64_t i : locations.index_range()) {
+    locations[i] = c.row(i);
+    coefficients[i] = a.row(i);
+  }
+  const math::RadialField field{locations, coefficients, radius, core};
+  PyObject *result = PyBytes_FromStringAndSize(nullptr, size * stride);
+  if (!result) {
+    return nullptr;
+  }
+  char *output = PyBytes_AS_STRING(result);
+  threading::parallel_for(IndexRange(size), 1024, [&](IndexRange range) {
+    for (const int64_t i : range) {
+      double3 rows[3];
+      const double3 point = field.evaluate(x.row(i), jacobian ? rows : nullptr);
+      memcpy(output + i * stride, jacobian ? rows : &point, stride);
+    }
+  });
+  return result;
+}
+
 #endif /* MATH_STANDALONE */
 
 #ifdef __GNUC__
@@ -2096,6 +2193,10 @@ static PyMethodDef M_Geometry_methods[] = {
      METH_VARARGS,
      M_Geometry_points_in_planes_doc},
 #ifndef MATH_STANDALONE
+    {"radial_field",
+     static_cast<PyCFunction>(M_Geometry_radial_field),
+     METH_VARARGS,
+     M_Geometry_radial_field_doc},
     {"interpolate_bezier",
      static_cast<PyCFunction>(M_Geometry_interpolate_bezier),
      METH_VARARGS,

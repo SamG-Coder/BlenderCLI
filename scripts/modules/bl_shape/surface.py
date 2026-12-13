@@ -106,7 +106,15 @@ def workspace(objects, name):
         bm.free()
 
 
-def validate_mesh(mesh, *, unchanged=None, report=None):
+def unchanged_triangles(before, original, xyz, triangles):
+    """Allow pre-existing overlaps only when both triangles survived the edit verbatim."""
+    if triangles.shape != original.shape:
+        return np.zeros(len(triangles), dtype=bool)
+    same = np.all(triangles == original, axis=1)
+    return same & np.all(np.all(before == xyz, axis=1)[triangles], axis=1)
+
+
+def validate_mesh(mesh, *, unchanged=None, report=None, baseline=None):
     """Validate coordinates, triangles and collisions before linking a result."""
     mesh.update()
     if mesh.validate(clean_customdata=False):
@@ -127,6 +135,8 @@ def validate_mesh(mesh, *, unchanged=None, report=None):
         raise ValueError("Degenerate triangles in result")
     index = tree(xyz, tri)
     existing = 0
+    if baseline is not None:
+        constant = unchanged_triangles(*baseline, xyz, tri)
     if unchanged is not None:
         # Only interior faces that did not participate in a seam can be
         # exempted. Cross-object collisions are always errors.
@@ -135,6 +145,9 @@ def validate_mesh(mesh, *, unchanged=None, report=None):
         sources = np.asarray(unchanged)[polygons]
     for i, j in index.overlap(index):
         if i < j and not set(tri[i]).intersection(tri[j]):
+            if baseline is not None and constant[i] and constant[j]:
+                existing += 1
+                continue
             if unchanged is not None and sources[i] >= 0 and sources[i] == sources[j]:
                 existing += 1
                 continue

@@ -50,6 +50,18 @@ For every edit, compare the actual stored positions in a common frame. Check the
 keys, attachments, joint locations and coarser representations that depend on them.
 Test a failing operation halfway through the assembly as well as a successful operation.
 
+### Implementation after the baseline
+
+The [assembly guide](ASSEMBLIES.md) covers the shared field, regional modes, measurement
+constraints and persistent surface bindings. The [assembly regression tests](../checks/test_assembly.py)
+use synthetic geometry. In the nested insert test, translating only the inner part causes a
+crossing and leaves the original coordinates intact. Translating both parts in a shared
+core retains the gap. The saved [sleeve example](../examples/assembly.py) checks that a band
+and a reduced mesh remain attached after two separate fits and a reload.
+
+These checks cover specific mesh edits. Evaluating a character population, calibrating
+joint drivers and generating hair or material detail require separate inputs and tests.
+
 ## Face and body shape representation
 
 A neutral mesh, its detail levels, a model of correlated shape variation and a rendered appearance are separate pieces. [Epic's DNA documentation](https://dev.epicgames.com/documentation/metahuman/metahuman-dna-rig-definition-and-rig-operation) describes independent geometry and weights per level of detail. The [Body Params documentation](https://dev.epicgames.com/documentation/metahuman/metahuman-creator-body-params-tool-in-unreal-engine?application_version=5.8) describes correlated measurements and pinning. An individual exported mesh cannot recover a population distribution. The public solver uses only original math and inputs supplied to the command. No vendor runtime, geometry, training examples or fitted character coefficients are included.
