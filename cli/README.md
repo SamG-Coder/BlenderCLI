@@ -162,4 +162,14 @@ python -m unittest discover -s checks -p "test*.py"
 
 ### Release checks
 
-From a committed checkout, build the target profile and run the tests. Run `python cli/package.py v0.2.0` with the intended release tag to write the two ZIPs and SHA256SUMS.txt under out. Review the manifest, extract the Windows ZIP in a fresh folder, point BLENDERCLI_EXE at its executable and repeat the tests. Keep the source archive with the Windows download. See [distribution notes](../DISTRIBUTION.md) and [measurements](BENCHMARK.md).
+For a new Windows native build, run the tests and then `python cli/package.py v0.4.0` with the intended release tag. This packages the CMake install manifest and the corresponding tracked source. The source ZIP requires all build assets to be materialized.
+
+For a command-only release, use `python cli/package.py v0.4.0 --source-only` to produce the source ZIP. Run the following on each target host with Python 3.11 or later in a checkout containing commit `99dbfe65`. The example uses the original [Linux x64 archive](https://github.com/SamG-Coder/BlenderCLI/releases/tag/v0.3.0). Supply the corresponding Windows ZIP or Apple Silicon tarball on those hosts.
+
+```sh
+python3 cli/refresh_runtime.py v0.4.0 BlenderCLI-v0.3.0-linux-x64.tar.xz out/BlenderCLI-v0.4.0
+```
+
+The packager checks the base archive against a pinned SHA-256 and refuses changes outside the supported files. The comparison commit includes the Metal changes already present in the v0.3.0 Mac executable. On macOS the packager updates the bundle version and applies an ad hoc signature. Use a fresh native build for changes to compiled code. The [Mac workflow](https://github.com/SamG-Coder/BlenderCLI/blob/main/.github/workflows/macos-refresh.yml) can run this step on an Apple Silicon host.
+
+Extract each runtime in a new directory. Check its revision, repeat the [native tests](PLATFORMS.md) with `BLENDERCLI_EXE` set to the extracted executable, and run the surface example, GLB export and a render. Publish the verified runtimes, corresponding source ZIP and a combined `SHA256SUMS.txt` together. See [distribution notes](../DISTRIBUTION.md) and [measurements](BENCHMARK.md).

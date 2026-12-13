@@ -6,6 +6,8 @@ Run Blender Python from a terminal, build scenes in a command chain, or keep one
 
 **[Download BlenderCLI and source](https://github.com/SamG-Coder/BlenderCLI/releases/latest)** · [Agent quick start](AGENTS.md) · [Command guide](cli/README.md) · [Licenses and source](DISTRIBUTION.md)
 
+[Explore the Fastback GT in 3D](https://samg-coder.github.io/Fastback-GT/) to see an example of camera fitting, curved panels and door clearance checks. The [viewer and model](https://github.com/SamG-Coder/Fastback-GT) are hosted separately. The CLI downloads include a smaller [surface tools example](examples/surface_tools.py) you can run locally.
+
 ## Run in a minute
 
 Check your download against `SHA256SUMS.txt`. Extract the full package and keep its files together.

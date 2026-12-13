@@ -2,7 +2,7 @@
 
 ## Run a release
 
-Choose your platform on the [release page](https://github.com/SamG-Coder/BlenderCLI/releases/latest). Download the matching `.tar.xz` and `SHA256SUMS.txt`. Compare the checksum for your file, then extract the whole archive. The examples below use v0.3.0.
+Choose your platform on the [release page](https://github.com/SamG-Coder/BlenderCLI/releases/latest). Download the matching `.tar.xz` and `SHA256SUMS.txt`. Compare the checksum for your file, then extract the whole archive. The examples below use v0.4.0.
 
 ### Linux x64
 
@@ -11,9 +11,9 @@ The release was built on Ubuntu 24.04. The bundled libraries require glibc 2.38 
 ```sh
 sudo apt-get update
 sudo apt-get install --no-install-recommends libatomic1 libgl1 libsm6 libxext6 libopengl0 libxt6t64
-sha256sum BlenderCLI-v0.3.0-linux-x64.tar.xz
-tar -xf BlenderCLI-v0.3.0-linux-x64.tar.xz
-cd BlenderCLI-v0.3.0-linux-x64
+sha256sum BlenderCLI-v0.4.0-linux-x64.tar.xz
+tar -xf BlenderCLI-v0.4.0-linux-x64.tar.xz
+cd BlenderCLI-v0.4.0-linux-x64
 ```
 
 WSL2 selected CUDA on the tested RTX 5080. The WSL driver did not provide a usable OptiX runtime. Use `cycles auto` or `cycles cpu` there. A GPU render requires a compatible system driver.
@@ -23,9 +23,9 @@ WSL2 selected CUDA on the tested RTX 5080. The WSL driver did not provide a usab
 The package targets macOS 13 or newer. The [native release run](https://github.com/SamG-Coder/BlenderCLI/actions/runs/49074306162) used macOS 26. The app is ad hoc signed, without Developer ID signing or notarization. macOS may block launching downloaded code. Keep the app and launcher together.
 
 ```sh
-shasum -a 256 BlenderCLI-v0.3.0-macos-arm64.tar.xz
-tar -xf BlenderCLI-v0.3.0-macos-arm64.tar.xz
-cd BlenderCLI-v0.3.0-macos-arm64
+shasum -a 256 BlenderCLI-v0.4.0-macos-arm64.tar.xz
+tar -xf BlenderCLI-v0.4.0-macos-arm64.tar.xz
+cd BlenderCLI-v0.4.0-macos-arm64
 codesign --verify --deep --strict BlenderCLI.app
 ```
 
@@ -97,9 +97,9 @@ The build enables Metal. Stage a fresh copy so the packaging script can rename t
 ```sh
 stage=$(mktemp -d)
 cp -R "${BLENDERCLI_INSTALL_DIR:-$PWD/out/install-macos_arm64}/Blender.app" "$stage/"
-bash cli/package-macos.sh "$stage" cli/BlenderCLI.png 0.3.0
+bash cli/package-macos.sh "$stage" cli/BlenderCLI.png 0.4.0
 export BLENDERCLI_EXE="$stage/blender"
 python3 -m unittest discover -v -s checks -p 'test_*.py'
 ```
 
-These commands build a local runtime. A public package also needs the notices, examples, corresponding source and checksums described in [distribution notes](../DISTRIBUTION.md). For the exact v0.3.0 release inputs use the named source ZIP and the build instructions in the Linux archive or the separate Mac source patch ZIP. Use the Mac patch only with the original v0.3.0 source. Its changes are already included on `main`.
+These commands build a local runtime. A public package also needs notices, examples, corresponding source and checksums. The v0.4.0 [source ZIP](https://github.com/SamG-Coder/BlenderCLI/releases/download/v0.4.0/BlenderCLI-v0.4.0-source.zip) covers all three platforms. The Apple-specific changes are included. See the [release checks](README.md#release-checks) and [distribution notes](../DISTRIBUTION.md) for the native archive revisions and the refresh procedure.

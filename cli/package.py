@@ -3,20 +3,24 @@
 from pathlib import Path
 from hashlib import sha256
 from zipfile import ZIP_DEFLATED,ZipFile
-import subprocess,sys,os,re
+import argparse,subprocess,os,re
 
 root=Path(__file__).resolve().parents[1]
 os.chdir(root)
-tag=sys.argv[1]
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('tag')
+parser.add_argument('--source-only',action='store_true',help='Package source without a local Windows install')
+args=parser.parse_args()
+tag=args.tag
 if not re.fullmatch('v[0-9]+[.][0-9]+[.][0-9]+(-[a-z0-9.]+)?',tag):
-    sys.exit("Expected a release tag such as v0.1.0")
+    parser.error("Expected a release tag such as v0.1.0")
 name='BlenderCLI-'+tag
 out=root/'out'/name
 out.mkdir(exist_ok=True,parents=True)
 def git(*args):
     return subprocess.check_output(['git',*args]).decode('utf8').strip()
 if git('status','--porcelain','--untracked-files=no'):
-    sys.exit('Commit tracked edits before packaging')
+    parser.error('Commit tracked edits before packaging')
 rev=git('rev-parse','HEAD')
 def add(z,p):
     if p.is_symlink():raise ValueError(p)
@@ -27,7 +31,7 @@ def add(z,p):
 files=git('ls-files','-z').strip('\0').split('\0')
 fixture_data=set(git('lfs','ls-files','-n').splitlines())
 paths=[]
-for kind in ['source','windows-x64']:
+for kind in (['source'] if args.source_only else ['source','windows-x64']):
     dest=out/(name+'-'+kind+'.zip')
     with ZipFile(dest,'w',ZIP_DEFLATED,compresslevel=7) as z:
         z.writestr('REVISION.txt',rev+'\nhttps://github.com/SamG-Coder/BlenderCLI/releases/tag/'+tag+'\n')
@@ -59,4 +63,5 @@ for kind in ['source','windows-x64']:
             raise ValueError('Windows file name collision: '+str(names & parents))
     paths.append(dest)
     print(dest,dest.stat().st_size,flush=True)
-(out/'SHA256SUMS.txt').write_text(''.join(sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n' for p in paths),encoding='ascii')
+if not args.source_only:
+    (out/'SHA256SUMS.txt').write_text(''.join(sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n' for p in paths),encoding='ascii')

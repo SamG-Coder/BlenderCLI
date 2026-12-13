@@ -4,6 +4,8 @@ BlenderCLI is an independent modified distribution of Blender. Blender Foundatio
 
 ## Changes and provenance
 
+- **14 December 2026** — v0.4.0 updates the command layer, agent guide, modelling examples and tests. Changes include subdivision preflight, calibrated multi-view fitting, panel construction, surface detail, fibres and sampled assembly motion. The native executables come from the verified v0.3.0 archives. The Mac app is re-signed after the update. The GLB viewer and its model live in a separate project.
+
 - **13 December 2026** — added Linux x64 and Apple Silicon packages. The Mac build connects the offscreen Metal context, reports initialization failures on stderr, and skips paravirtual Metal devices during automatic Cycles selection. Its bundle uses the BlenderCLI icon and identifier and registers no document types.
 
 - **12 December 2026** — imported [Blender revision 233c5ae4e04cfa9c524bfba48445c7da0dc79cd1](https://projects.blender.org/blender/blender/commit/233c5ae4e04cfa9c524bfba48445c7da0dc79cd1). The initial snapshot is commit 24c1d26d. The fork removed interactive window backends, desktop integrations and related assets. Changes include command dispatch, background startup, file probing, the embedded Python command module, JSON Lines processing, checkpoints, preview rendering and automatic Cycles device selection.
@@ -12,6 +14,8 @@ BlenderCLI is an independent modified distribution of Blender. Blender Foundatio
 - Run `git diff 24c1d26d..HEAD` in a full checkout for the file-level changes. The release ZIPs carry the commit ID in `REVISION.txt`.
 
 ## Licenses and redistribution
+
+For v0.4.0, download [BlenderCLI-v0.4.0-source.zip](https://github.com/SamG-Coder/BlenderCLI/releases/download/v0.4.0/BlenderCLI-v0.4.0-source.zip) for all three platforms. It includes the Mac changes. No separate patch is required. Each runtime's `REVISION.txt` identifies the release source, original native build and SHA-256 of the archive used to stage it. See [release checks](cli/README.md#release-checks) for the packaging procedure.
 
 The [v0.3.0 release](https://github.com/SamG-Coder/BlenderCLI/releases/tag/v0.3.0) includes the Windows and Linux source in `BlenderCLI-v0.3.0-source.zip`. To reproduce the Mac build, also download `BlenderCLI-v0.3.0-macos-arm64-source-patch.zip` and follow its `BUILD-MACOS.txt`. The changes are already in the current checkout. The Linux archive includes `BUILD-LINUX.txt`. The dependency notices are in `license/license.md` on Linux and `licenses/license.md` on macOS. See [native builds](cli/PLATFORMS.md) for the dependency revisions and packaging steps.
 

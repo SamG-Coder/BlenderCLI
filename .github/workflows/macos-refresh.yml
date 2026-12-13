@@ -1,0 +1,70 @@
+name: Package and test Apple Silicon command updates
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Numeric release tag (for example v0.4.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  apple-silicon:
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      TAG: ${{ inputs.tag }}
+      GIT_LFS_SKIP_SMUDGE: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            cli
+            checks
+            scripts/modules
+            examples
+            doc/license
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Verify native inputs and refresh the signed app
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          sw_vers
+          git fetch --no-tags --depth=1 --filter=blob:none origin 99dbfe6511cc767032a3b55b11685351f0109845
+          curl -fLsS --retry 4 -o "$RUNNER_TEMP/base.tar.xz" \
+            https://github.com/SamG-Coder/BlenderCLI/releases/download/v0.3.0/BlenderCLI-v0.3.0-macos-arm64.tar.xz
+          python3 cli/refresh_runtime.py "$TAG" "$RUNNER_TEMP/base.tar.xz" out
+      - name: Check signing, commands, render and export from a fresh extraction
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/clean install"
+          tar -xJf "out/BlenderCLI-$TAG-macos-arm64.tar.xz" -C "$RUNNER_TEMP/clean install"
+          cd "$RUNNER_TEMP/clean install/BlenderCLI-$TAG-macos-arm64"
+          test "$(head -n 1 REVISION.txt)" = "$GITHUB_SHA"
+          codesign --verify --deep --strict BlenderCLI.app
+          lipo BlenderCLI.app/Contents/MacOS/Blender -verify_arch arm64
+          test "$(plutil -extract CFBundleShortVersionString raw BlenderCLI.app/Contents/Info.plist)" = "${TAG#v}"
+          ./blender shape guide '{}'
+          ./blender examples/surface_tools.py out/panel.blend
+          ./blender open out/panel.blend validate export out/panel.glb
+          test "$(head -c 4 out/panel.glb)" = glTF
+          ./blender run examples/car.py validate cycles cpu preview out/cpu.png
+          test -s out/cpu.png
+          echo "BLENDERCLI_EXE=$PWD/blender" >> "$GITHUB_ENV"
+      - name: Run the CLI regression suite against the extracted app
+        run: python3 -m unittest discover -v -s checks -p 'test_*.py'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: BlenderCLI-${{ inputs.tag }}-macos-arm64
+          path: out/BlenderCLI-*-macos-arm64.tar.xz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
