@@ -30,6 +30,10 @@ def invoke(*args, stdin=None, status=0):
 
 
 class Commands(unittest.TestCase):
+    def test_help_uses_platform_command(self):
+        binary = "blender.exe" if os.name == "nt" else "./blender"
+        self.assertEqual(invoke("help")[0]["result"]["python"], f"{binary} script.py [args ...]")
+
     def test_registered_shapes(self):
         ops = invoke("help")[0]["result"]["operator_shapes"]
         for name in ("torus", "circle", "bezier_curve", "nurbs_surface", "quad_sphere"):
