@@ -18,6 +18,38 @@ The installed build exposes mesh bridge and fill operators, loop relaxation, Lap
 
 See the [constraint guide](CONSTRAINTS.md) for the mathematics, failure policies and runnable examples.
 
+## Editing assemblies in v0.2.0
+
+The following observations came from a local study of a multi-part character. They describe
+the v0.2.0 baseline. The test cases below can be reproduced with original geometric fixtures.
+No character files are needed.
+
+| What failed | Underlying constraint | Reusable regression case |
+|---|---|---|
+| A 2 mm translation at the centre of an insert moved its centroid only 0.87 mm under a 40 mm radial fit. Moving the insert alone caused crossings. | A centre constraint leaves the rest of a solid free to distort. | Move a rigid core and its close-fitting surround together. Check both the centroid and clearance. |
+| The strict validator rejected a local edit even though all existing contact triangles were unchanged. | A clean baseline cannot be assumed. | Compare triangle identities and positions. Reject a new crossing even if another disappears. |
+| The fitter refused meshes with shape keys. | A nonlinear edit changes the meaning of a stored relative displacement. | For field F, transport each endpoint and use F(x+d) − F(x) relative to the transported reference. Check transforms and rollback. |
+| A perimeter target solved on eight landmarks missed the actual cut by 0.43 mm for a 10 mm change. | Segments joining control points are chords of the surface. | Bind a path to triangles and measure it again after the fit. Distinguish a material path from a fresh planar cut. |
+| Independent simplification closely approximated each surface but opened a 9.2 mm gap at the coarsest join. | Levels must agree at the interface even when they have different sampling. | Transfer edits through persistent correspondences. Check the entire boundary in both directions. |
+
+### Region and identity fitting
+
+A patch can predict a vertex from a regional mean, a weighted combination of local modes,
+an optional residual and a local similarity transform. Combine predictions in a common
+coordinate frame. Penalize disagreement where regions share material points. A single
+global landmark field cannot express every such prior.
+
+Use corresponding, independently authorized examples for statistical fitting. Keep the
+sample mean, centred modes and their scale distinct. Evaluate the geometric constraints
+on the reconstructed output, report the residual and test held-out examples. A single
+asset cannot determine a population distribution. See
+[The Space of Human Body Shapes](https://grail.cs.washington.edu/projects/digital-human/pub/allen03space.html)
+and [Deformation Transfer for Triangle Meshes](https://people.csail.mit.edu/sumner/research/deftransfer/).
+
+For every edit, compare the actual stored positions in a common frame. Check the shape
+keys, attachments, joint locations and coarser representations that depend on them.
+Test a failing operation halfway through the assembly as well as a successful operation.
+
 ## Face and body shape representation
 
 A neutral mesh, its detail levels, a model of correlated shape variation and a rendered appearance are separate pieces. [Epic's DNA documentation](https://dev.epicgames.com/documentation/metahuman/metahuman-dna-rig-definition-and-rig-operation) describes independent geometry and weights per level of detail. The [Body Params documentation](https://dev.epicgames.com/documentation/metahuman/metahuman-creator-body-params-tool-in-unreal-engine?application_version=5.8) describes correlated measurements and pinning. An individual exported mesh cannot recover a population distribution. The public solver uses only original math and inputs supplied to the command. No vendor runtime, geometry, training examples or fitted character coefficients are included.
