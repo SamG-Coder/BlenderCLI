@@ -23,9 +23,39 @@ case "$(uname -s)-$(uname -m)" in
     ;;
 esac
 
-lib=${BLENDERCLI_LIBDIR:-"$root/lib/$platform"}
-build=${BLENDERCLI_BUILD_DIR:-"$root/out/build-$platform"}
-prefix=${BLENDERCLI_INSTALL_DIR:-"$root/out/install-$platform"}
+work=${BLENDERCLI_WORK_DIR:-"$root/out"}
+build=${BLENDERCLI_BUILD_DIR:-"$work/build-$platform"}
+prefix=${BLENDERCLI_INSTALL_DIR:-"$work/install-$platform"}
+if [[ -n ${BLENDERCLI_WORK_DIR:-} ]]; then
+  mkdir -p "$work/tmp"
+  TMPDIR=$(cd "$work/tmp" && pwd -P)
+  export TMPDIR
+  lib=${BLENDERCLI_LIBDIR:-"$work/lib-$platform"}
+else
+  lib=${BLENDERCLI_LIBDIR:-"$root/lib/$platform"}
+fi
+
+if [[ ${1:-} == --prepare ]]; then
+  shift
+  unset GIT_LFS_SKIP_SMUDGE
+  pin=$(git -C "$root" rev-parse "HEAD:lib/$platform")
+  git -C "$root" lfs pull --include='assets/**,release/**,scripts/**,doc/**' --exclude=''
+  if [[ "$lib" == "$root/lib/$platform" ]]; then
+    GIT_LFS_SKIP_SMUDGE=1 git -C "$root" submodule update --init --checkout --depth 1 -- "lib/$platform"
+  elif [[ ! -e "$lib/.git" ]]; then
+    url=$(git config -f "$root/.gitmodules" --get "submodule.lib/$platform.url")
+    GIT_LFS_SKIP_SMUDGE=1 git clone --no-checkout --depth 1 "$url" "$lib"
+    if ! git -C "$lib" cat-file -e "$pin^{commit}" 2>/dev/null; then
+      git -C "$lib" fetch --depth 1 origin "$pin"
+    fi
+    GIT_LFS_SKIP_SMUDGE=1 git -C "$lib" checkout --detach "$pin"
+  fi
+  if [[ $(git -C "$lib" rev-parse HEAD) != "$pin" ]]; then
+    echo "Expected SDK $pin in $lib. Choose a fresh BLENDERCLI_LIBDIR." >&2
+    exit 1
+  fi
+  git -C "$lib" lfs pull
+fi
 if [[ ! -d "$lib/python" ]]; then
   echo "Missing $platform libraries under $lib. See cli/PLATFORMS.md." >&2
   exit 1
