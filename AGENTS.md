@@ -30,7 +30,10 @@ For modelling jobs, start with `shape guide '{}'` on every platform. Choose the 
 | Freckles, nails, stitching, badges or trim | `detail` | `paint` for pigment, `trace` for lines, `conform` for raised geometry | Test a driver edit with `followers="auto"` and clearance rules |
 | Local drape and compression | `fabric` | `folds` with `waves`, `guides` or measured `strain` | Check resolution, slope, garment clearance and fold direction |
 | Hair, fur, grass, fibers or bristles | `strands` | `strands` with a seed, density group and named obstacles | Read `complete` and rejection counts. Audit tessellated curves |
-| Proportions and a photo match | `landmarks` | `solve` with named pixels, groups or vertices. Use `match` for multiple silhouettes | Check measured pixel residuals and the parts setting each outline edge |
+| Camera pose and lens | `calibration` | `calibrate` from named world points and corresponding pixels in each view | Reserve independent `check_pixels`. Inspect the largest errors and inferred depths before editing |
+| Proportions and a photo match | `landmarks` | `solve` for dimensions or `match` for outlines and named mesh points together | Inspect each view and `measured_max_error_px` on the staged geometry |
+| Shaped panels and angular openings | `panels` | `network` for intersecting curves, `aperture(outline=...)` for a cut on a mesh, `optimize` and `align` for reflections | Check the guide crossings, rim and reflected angles at the seams |
+| Moving parts and clearances | `motion` | `sweep` a rotating assembly or slider, then `audit` with `group_by` | Include intermediate positions, report sampling and review each failed interface |
 | Quality and cost | `checks` | `preflight`, `bounds`, `silhouette`, `audit` | Reopen the saved file and check coverage |
 
 ~~~powershell
@@ -68,11 +71,13 @@ Try the [panel example](examples/panel.py) to verify a new installation. Use a f
 
 ## Build and review
 
-- Keep each asset job focused on one design. When delegating vehicle work, give each agent one vehicle, one reference and its own output folder. Keep unrelated scenery out of the asset.
+- Keep each asset job focused on one design. When delegating vehicle work, give each agent one vehicle, one reference and its own output folder. If the user asks for multiple views, keep them together with the same agent and vehicle. Keep unrelated scenery out of the asset.
 - Establish proportions and silhouettes before adding detail. Build the forms in 3D. Never paste a reference image over the mesh to simulate geometry. Name parts and place pivots so doors, wheels and other moving pieces can be edited independently.
 - Use [shape tools](cli/SHAPES.md) for construction, [constraints](cli/CONSTRAINTS.md) for fitting and thickness, and [surface tools](cli/SURFACES.md) for curvature, reflections and seams. Protect intentional creases and openings.
 - Before subdividing dense rings, prefer `loft(cap="auto")` or `bl_shape.quad_caps`. Run `shape preflight '{}'` before the first graph update or render. Inspect flagged faces. Test [cap repair](cli/SHAPES.md#before-subdivision) on a copy before adding bindings, keys or detail.
 - With one calibrated reference and reliable starting depth, use [depth-locked landmarks](cli/CONSTRAINTS.md#fit-one-view-at-known-depth). Compare `shape silhouette` from matching views, check which objects define each edge and use `shape visibility` for openings. Identify inferred dimensions.
+- For [several views](cli/CONSTRAINTS.md#calibrate-perspective-views), spread known points across the subject and in depth. Use the same world frame. Inspect held-out errors separately from fit errors. Revisit uncertain correspondences before deforming the model. A low residual on one part says little about the rest.
+- Call `bl_shape.audit`, `bl_shape.gap` and `bl_shape.section` directly from modelling scripts. Grouping a contact never authorizes it. Check intermediate poses with [sweep](cli/ASSEMBLIES.md#check-moving-parts) even when both end poses pass.
 - For [assemblies](cli/ASSEMBLIES.md), finish topology changes before binding details. Preview edits with explicit clearance rules. Pass `followers="auto"` to propagate live bindings. Check the actual saved pose from more than one viewpoint.
 - Save the clean asset before adding temporary lights, cameras or backdrops. Reopen it and run `validate` and [a scene audit](cli/ASSEMBLIES.md#surface-checks) with `shape audit '{"full":true}'`. Read `result.ok`, coverage, defects and contact locations. Declare intentional joins, include tessellated curves when relevant, and recheck after changing pose. Report the scope of partial checks.
 - Render a `preview` from the reference angle and another revealing angle. Inspect the images, fix visible problems and repeat. Use `render` for final output. [Cycles selects hardware automatically](cli/CYCLES.md).

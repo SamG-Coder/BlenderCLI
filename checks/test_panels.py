@@ -94,6 +94,12 @@ o=panel(z=.011*np.cos(3*np.pi*x)*np.cos(3*np.pi*y))
 for curvature,reflection,key in [(True,False,'variation_rms'),(False,True,'reflection_rms')]:
     r=optimize('P',axis=[0,0,1],curvature_variation=curvature, reflection_distortion=reflection,preview=True)
     assert r['final'][key]<r['initial'][key]*.95, r
+unweighted=optimize('P',axis=[0,0,1],length=.1,preview=True)
+weighted=optimize('P',axis=[0,0,1],length=.1,reflection_weight=8.,preview=True)
+assert weighted['initial'] == unweighted['initial']
+assert weighted['energy'][0] > unweighted['energy'][0]
+assert weighted['final']['reflection_rms'] < weighted['initial']['reflection_rms']
+rejected(lambda: optimize('P',reflection_weight=-1.))
 r=optimize('P',axis=[0,0,1],length=.1)
 assert r['final']['reflection_rms'] < r['initial']['reflection_rms']
 assert r['final']['variation_rms'] < r['initial']['variation_rms']

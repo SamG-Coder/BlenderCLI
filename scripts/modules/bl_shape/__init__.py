@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Constraint-based modelling commands for BlenderCLI and direct Python."""
 
+from .audit import audit, gap, section
 from .geometry import LandmarkField, blend, loft, patch, profile, quad_caps, quads
+from .rails import network
 
 # Only Blender-side operations need bpy. Array geometry and the landmark
 # solver also work in a standalone Python process with NumPy.
 _OPERATIONS = {
     "guide": "discovery",
+    "calibrate": "calibration",
+    "sweep": "motion",
     "volume": "implicit",
     "aperture": "apertures",
     "preflight": "subdivision",
@@ -41,9 +45,9 @@ _OPERATIONS = {
     "adapt": "topology",
     "weld": "seams",
 }
-__all__ = ("LandmarkField", "blend", "command", "loft", "make_mesh", "patch", "profile", "quad_caps", "quads") + tuple(
-    _OPERATIONS
-)
+_CHECKS = {"audit": audit, "section": section, "gap": gap}
+__all__ = ("LandmarkField", "blend", "command", "loft", "make_mesh", "patch", "profile", "quad_caps", "quads",
+           "network", *_CHECKS, *_OPERATIONS)
 
 
 def __getattr__(name):
@@ -101,6 +105,18 @@ def make_mesh(name, xyz, faces):
 
 SHAPES = {
     "guide": {},
+    "calibrate": {
+        "landmarks": {k: [x, y, z] for k, (x, y, z) in zip(
+            "abcdefgh", [(x, y, z) for z in (0, 1) for y in (-1, 1) for x in (-1, 1)])},
+        "views": [
+            {"size": [640, 480], "pixels": dict(zip("abcdefgh", [
+                [200, 120], [440, 120], [200, 360], [440, 360],
+                [220, 140], [420, 140], [220, 340], [420, 340]]))},
+            {"size": [640, 480], "pixels": dict(zip("abcdefgh", [
+                [395, 90], [370, 140], [395, 390], [370, 340],
+                [245, 90], [270, 140], [245, 390], [270, 340]]))},
+        ],
+    },
     "volume": {
         "name": "Junction", "voxel": 0.035, "smooth": 0.12,
         "parts": [{"center": [0, 0, 0], "radii": [0.5, 0.4, 0.3]},
@@ -124,6 +140,14 @@ SHAPES = {
         "right": [[1, 0, 0], [1, 1, 0]],
         "u": 16,
         "v": 16,
+    },
+    "network": {
+        "name": "Skin",
+        "rows": [[[0, 0, 0], [1, 0, 0]], [[0, .5, 0], [.5, .5, .12], [1, .5, 0]],
+                 [[0, 1, 0], [1, 1, 0]]],
+        "columns": [[[0, 0, 0], [0, 1, 0]], [[.5, 0, 0], [.5, .5, .12], [.5, 1, 0]],
+                    [[1, 0, 0], [1, 1, 0]]],
+        "u": 8, "v": 8,
     },
     "aperture": {
         "source": "Panel", "name": "Socket", "center": [0.5, 0.5, 0.1],
@@ -188,6 +212,8 @@ SHAPES = {
         "check_pairs": [{"pair": ["Panel", "Trim"], "mode": "clear", "minimum": 0.0001}],
     },
     "section": {"name": "Hull", "axis": "Z", "at": [0.1, 1, 1.9], "loops": True},
+    "sweep": {"moving": ["Panel"], "obstacles": ["Hull"], "axis": [0, 0, 1],
+              "distances": [2.1, 2.2, 2.3], "minimum": .001},
     "gap": {"source": "Hull", "target": "Panel"},
     "weld": {"objects": ["Panel", "Shoulder"], "name": "Joined", "tolerance": 0.00001},
     "adapt": {"source": "Panel", "max_length": 0.05, "name": "Refined"},
@@ -265,20 +291,15 @@ def command(group, action, options=None):
         raise ValueError("Use human help for available commands")
     if action == "help":
         return SHAPES
-    if action in ("loft", "patch", "blend"):
+    builders = {"loft": loft, "patch": patch, "blend": blend, "network": network}
+    if action in builders:
         name, args = options.get("name", action.title()), options.copy()
         args.pop("name", None)
-        xyz, faces = {"loft": loft, "patch": patch, "blend": blend}[action](**args)
+        xyz, faces = builders[action](**args)
         obj = make_mesh(name, xyz, faces)
         return {"name": obj.name, "vertices": len(xyz), "faces": len(faces)}
     if action in _OPERATIONS:
         return __getattr__(action)(**options)
-    if action == "section":
-        from .audit import section
-
-        return section(**options)
-    if action in ("audit", "gap"):
-        from .audit import audit, gap
-
-        return (audit if action == "audit" else gap)(**options)
+    if action in _CHECKS:
+        return _CHECKS[action](**options)
     raise ValueError("Use shape help for available commands")

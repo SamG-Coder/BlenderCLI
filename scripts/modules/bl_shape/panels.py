@@ -244,6 +244,7 @@ def optimize(
     thickness=(),
     curvature_variation=True,
     reflection_distortion=True,
+    reflection_weight=1.0,
     views=None,
     normal_targets=(),
     photometry=None,
@@ -270,6 +271,7 @@ def optimize(
     )
     if not all(type(v) is bool for v in flags):
         raise TypeError("Use booleans for panel switches")
+    reflection_weight = number(reflection_weight, "reflection weight")
     observations = {}
     if photometry is not None:
         from .photometry import reconstruct
@@ -327,7 +329,7 @@ def optimize(
         neighbours,
         length,
         curvature_variation,
-        reflection_distortion,
+        reflection_weight if reflection_distortion else 0.,
         views,
         normal_targets,
     )

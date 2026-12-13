@@ -78,12 +78,17 @@ def tessellate(loops, resolution):
                 raise ValueError("Trim boundary exceeds sample budget")
             coords.extend(np.linspace(a, b, count, endpoint=False).tolist())
         polygons.append(list(range(first, len(coords))))
-    start = len(coords)
     cols, rows = [np.linspace(0, 1, n + 1)[1:-1] for n in resolution]
     coords.extend(np.stack(np.meshgrid(cols, rows), axis=-1).reshape(-1, 2).tolist())
+    return triangulate(coords, polygons)
+
+
+def triangulate(coords, polygons, *, preserve=False):
+    """Constrained triangulation with optional exact, ordered boundary correspondence."""
+    start = sum(map(len, polygons))
     # Orig-face memberships distinguish holes from the outer polygon even
     # for a concave outline. Grid points outside the domain are discarded.
-    uv, _, tris, _, _, membership = delaunay_2d_cdt(coords, [], polygons, 1, 1.0e-7)
+    uv, _, tris, origins, _, membership = delaunay_2d_cdt(coords, [], polygons, 1, 1.0e-7)
     kept = [t for t, faces in zip(tris, membership) if faces == [0]]
     if not kept or not all(len(t) == 3 for t in kept):
         raise ValueError("Empty or invalid trim")
@@ -103,7 +108,18 @@ def tessellate(loops, resolution):
     )
     if (n > 2).any() or (n == 1).sum() < start:
         raise ValueError("Trim contour could not be preserved at this precision")
-    return uv, faces, np.unique(boundary[n == 1]), float(area.sum() / 2)
+    perimeter = np.unique(boundary[n == 1])
+    if preserve:
+        # An extra vertex on a perimeter edge would leave a crack in an existing mesh.
+        ordered = np.full(start, -1, dtype=int)
+        for i in perimeter:
+            if len(origins[ids[i]]) != 1 or origins[ids[i]][0] >= start:
+                raise ValueError("Triangulation split or merged a perimeter edge")
+            ordered[origins[ids[i]][0]] = i
+        if (ordered < 0).any() or len(perimeter) != start:
+            raise ValueError("Incomplete perimeter correspondence")
+        perimeter = ordered
+    return uv, faces, perimeter, float(area.sum() / 2)
 
 
 def trim(

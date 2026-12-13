@@ -41,6 +41,24 @@ s.volume("Joint", [
 - Surface nets average grid-edge crossings into one vertex per active cell. `voxel` controls resolution and cost. Use several samples across the smallest intended feature and recheck at finer spacing. A coarse grid can erase a gap, branch or hole. The limits are eight million samples and one million output quads.
 - Inspect component count, signed volume and [sections](SHAPES.md) before relying on the result. Closed quad geometry can still need deliberate loop layout for animation.
 
+## Shape a panel through interior curves
+
+Run `shape guide '{"topic":"panels"}'` to try a curved skin and an angular opening. Use `network` when the profile must pass through several measured sections. Rows run left to right at successive `v_knots`. Columns run bottom to top at successive `u_knots`. Supply 2–64 rails per family. Knots default to uniform spacing from 0 to 1.
+
+~~~python
+import bl_shape as s
+
+opts = dict(s.SHAPES["network"])
+name = opts.pop("name")
+xyz, faces = s.network(**opts)
+skin = s.make_mesh(name, xyz, faces)
+print(s.section(skin.name, axis="X", at=[.25, .5, .75]))
+~~~
+
+Each rail takes 2–128 samples. With one `[x,y,z]` per crossing, the samples use the opposite family's knots. Other point counts use uniform parameters. Use `[t,x,y,z]` for explicit sampling along a rail. Start at 0, end at 1 and increase strictly. Each pair of curves must agree at its crossing within `tolerance` in scene units (default 1e-6). A mismatch reports the worst row, column and distance.
+
+The Gordon surface blends natural cubic interpolants of both rail families and subtracts their shared intersection grid. `u` and `v` give subdivisions **per span** (default 8). Every crossing is sampled. To put an extra sample exactly on a vertex, choose subdivisions that hit its parameter. Inspect sections for overshoot between guides. The builder rejects collapsed or folded cells and grids above 1,048,576 vertices. Check for more distant self-intersections with `audit`.
+
 ## Fit a curved opening
 
 ~~~python
@@ -52,9 +70,10 @@ view = {"frame": [[0, 1, 1], [1, 0, 0], [0, -1, 0]], "size": [1000, 1000]}
 print(s.visibility("Lens", ["Socket"], view=view))
 ~~~
 
-`aperture(source, name, center, u, v, ...)` creates a copy of the evaluated source with a disk of faces replaced by a connected quad surround. The original remains in the scene. Hide it for rendering or remove the construction copy after checking the result.
+`aperture(source, name, center, u, v, ...)` creates a copy of the evaluated source with a disk of faces replaced around the opening. The original remains in the scene. Hide it for rendering or remove the construction copy after checking the result.
 
-- `u` and `v` are perpendicular vectors from the centre to the two edges. Their cross product points toward the viewer. `surround` scales the ellipse used for selecting nearby faces. Alternatively specify evaluated `faces` by index. Use a single interior disk with a star-shaped perimeter seen from the centre.
+- `u` and `v` are perpendicular vectors from the centre to the two edges. Their cross product points toward the viewer. `surround` scales the ellipse used for selecting nearby faces. Alternatively specify evaluated `faces` by index. Use one front-facing interior disk. The default quad rings require a star-shaped perimeter seen from the centre.
+- For a sharp or concave opening pass `outline=[[-1,-.7],[1,-.7],[.8,.8],[0,.3],[-.9,.8]]` and leave `pinch` at zero. Each corner projects from `center + x*u + y*v` with both coordinates in [−1,1]. Omit the repeated end point. The polygon must be simple and strictly inside the selected perimeter. The transition uses constrained triangles, keeps existing perimeter edges intact and returns ordered `rim` vertex indices. Here `steps` sets sampling density per normalized unit.
 - `pinch` varies the outline from an ellipse at zero toward pointed corners as it approaches one. `crown` gives a signed height for the rounded transition. `steps` controls radial resolution. The transition samples the original surface and uses a quintic falloff. The new faces need their own UV layout for image textures.
 - A separate `support` mesh lets the rim follow a curved backing. Use a positive `gap` along the viewing axis and optional `minimum` for Euclidean clearance. The support must cover the rim. The operation rejects intersections anywhere between the result and support. Check visible area and clearance again after edits.
 - For a panel insert bounded by four rails see [trim](SURFACES.md). For joining existing edges see [weld](CONSTRAINTS.md).
@@ -80,6 +99,8 @@ The compact envelope fixes the boundary. Resolve each local wavelength with at l
 - Placement checks apply to the initial centre lines. Recheck the actual bevels after editing or deforming them with `shape audit '{"full":true,"curves":true}'`. Report intentional root attachments separately.
 
 ## Fit measurements from a reference
+
+For several photographs, first [calibrate the views](CONSTRAINTS.md#calibrate-perspective-views) from known landmarks. Reserve points at different depths for a separate check. Supply the resulting views to the fitting operation.
 
 The `landmarks` recipe supplies a complete pixel example. Use the same calibration for `solve`, `silhouette`, `visibility` and `match`. A view accepts a Blender camera, a projection matrix or an orthographic `frame` containing the top-left world point, the full rightward span vector and the full downward span vector. Supply `size=[width,height]` in pixels. For a foreground mask, the image supplies the size.
 

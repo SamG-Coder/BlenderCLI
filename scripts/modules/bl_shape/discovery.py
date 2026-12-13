@@ -11,6 +11,9 @@ _TASKS = {
     "fabric": ("Vary folds with direction, tension and available resolution", ["folds", "adapt", "thickness"]),
     "strands": ("Space hair, grass and bristles around obstacles", ["strands", "audit"]),
     "landmarks": ("Match proportions, joints or named reference pixels", ["solve", "silhouette", "tape", "match"]),
+    "calibration": ("Fit perspective views from matching world points and pixels", ["calibrate", "match", "solve"]),
+    "panels": ("Interpolate crossing curves and cut a polygonal opening", ["network", "aperture", "optimize", "align"]),
+    "motion": ("Test clearance through sampled rigid movement", ["sweep", "audit", "gap"]),
     "checks": ("Check a working copy before and after edits", ["preflight", "recap", "audit", "bounds"]),
 }
 
@@ -55,6 +58,15 @@ def guide(topic=None):
                 "lock_depth": True, "radius": 0.5, "tolerance_px": 0.01, "preview": True,
             }),
         ],
+        "calibration": [("calibrate", dict(SHAPES["calibrate"], tolerance_px=.1))],
+        "panels": [
+            ("network", SHAPES["network"]),
+            ("aperture", {"source": "Skin", "name": "Cut", "center": [.5, .5, .12],
+                          "u": [.15, 0, 0], "v": [0, .13, 0], "crown": .003,
+                          "outline": [[-1, -.7], [1, -.7], [.8, .8], [0, .3], [-.9, .8]]}),
+            ("audit", {"name": "Cut", "intersections": True}),
+        ],
+        "motion": [panel, ("loft", SHAPES["loft"]), ("sweep", SHAPES["sweep"])],
         "checks": [panel, ("preflight", {}), audit],
     }
     purpose, actions = _TASKS[topic]

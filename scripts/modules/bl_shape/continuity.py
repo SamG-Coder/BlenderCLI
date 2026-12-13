@@ -81,7 +81,7 @@ def forms(jets, spacing):
 
 
 class Seam:
-    def __init__(self, batch, a, b, order=2, direction=None):
+    def __init__(self, batch, a, b, order=2, direction=None, *, views=()):
         self.order = integer(order, 2, 3)
         self.names = a["name"], b["name"]
         if a["name"] == b["name"] or len(a["rail"]) != len(b["rail"]):
@@ -89,6 +89,7 @@ class Seam:
         self.rows = [strip(batch[s["name"]].obj.data, s["rail"]) for s in (a, b)]
         self.direction = None if direction is None else unit(direction)
         self.batch = batch
+        self.views = views
 
     def sample(self):
         a, b = [self.batch[name].xyz[ids] for name, ids in zip(self.names, self.rows)]
@@ -118,6 +119,18 @@ class Seam:
         fields = dict(zip(("position", "first", "second", "third"), np.linalg.norm(error, axis=2).T))
         fields["angle_degrees"] = angle
         fields["second_form"] = np.linalg.norm(fa - fb, axis=(1, 2))
+        if self.views:
+            # Specular rays can jump twice as much as the angle between normals.
+            # Evaluate the actual directions so grazing and oblique views count correctly.
+            def reflected(n, view):
+                return 2 * n * (n @ view)[:, None] - view
+
+            errors = []
+            for view in self.views:
+                ra, rb = reflected(na, view), reflected(nb, view)
+                errors.append(np.degrees(np.arctan2(np.linalg.norm(np.cross(ra, rb), axis=1),
+                                                    (ra * rb).sum(axis=1))))
+            fields["reflection_degrees"] = np.max(errors, axis=0)
         report = {
             "objects": list(self.names),
             "order": self.order,
@@ -125,6 +138,9 @@ class Seam:
             "maximum": {k: float(v.max()) for k, v in fields.items()},
             "worst_sample": {k: int(v.argmax()) for k, v in fields.items()},
         }
+        if self.views:
+            report["reflection_max_degrees"] = np.max(errors, axis=1).tolist()
+            report["worst_view"] = int(np.argmax(report["reflection_max_degrees"]))
         return report, operators, error
 
 
@@ -195,6 +211,7 @@ def align(
     *,
     pins=None,
     tolerances=None,
+    reflection_views=None,
     smoothness=2.0,
     max_move=None,
     thickness=(),
@@ -216,6 +233,11 @@ def align(
         "angle_degrees": 0.001,
         "second_form": 0.002,
     }
+    views = []
+    if reflection_views is not None:
+        integer(len(reflection_views), 1, 16)
+        views = [unit(view) for view in reflection_views]
+        bounds["reflection_degrees"] = .002
     for key, value in (tolerances or {}).items():
         if key not in bounds:
             raise ValueError(f"Unknown seam tolerance {key}")
@@ -228,7 +250,7 @@ def align(
     if any("surface" not in rule for rule in thickness):
         raise ValueError("Use paired surfaces for seam thickness rules")
     batch = Batch(names + [r["surface"] for r in thickness if r["surface"] not in names])
-    network = [Seam(batch, **options) for options in seams]
+    network = [Seam(batch, views=views, **options) for options in seams]
     locked = set()
     for name, ids in (pins or {}).items():
         for i in ids:

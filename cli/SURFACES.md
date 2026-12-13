@@ -45,6 +45,7 @@ Each call applies offsets relative to the current geometry. A preview runs the c
 | `preserve_thickness` | Require a single live Solidify modifier in Simple mode. Compare nearest distances to the opposite wall at every evaluated vertex, both ways. A temporary copy evaluates the proposed result. The live modifier stays editable. |
 | `thickness` | A list of [paired layer rules](CONSTRAINTS.md) with `base` and `surface`. Dependent meshes are staged together and checked before the commit. Use an independent layer for a backing skin. |
 | `curvature_variation`, `reflection_distortion` | Independent switches, both enabled by default. A normal fitting objective may also be used on its own. |
+| `reflection_weight` | Positive weight for squared stripe distortion, default 1. Increase it to favour smooth reflections relative to the other objectives. The reported `reflection_rms` stays in the original units. |
 | `views` | One to eight pairs, e.g. `[{"view":[0.4,0.3,1],"stripe":[1,0,0]}]`. Both vectors are in world space. The viewer is distant. The stripe vector selects one coordinate of the reflected direction. Defaults to a head-on view with two perpendicular stripes. |
 | `detail` | Fraction of original curvature-rate and reflection derivatives to retain. Default 1 with handles to minimise new distortions, 0 without handles to smooth existing ripples. Try 0.95 to allow slight fairing during a lift. |
 | `length` | Smoothing length in scene units. A larger value favours fairing more strongly over small displacements. Defaults to 16% of the shorter unlocked span with handles, 6.5% without them. |
@@ -81,6 +82,8 @@ Each seam has `a` and `b`, each with a mesh `name` and a list of vertex indices 
 The checks measure positional mismatch, normal angle in degrees, discrepancy of second fundamental forms and the first three transverse derivative differences. `worst_sample` gives the zero-based rail location of each peak. The order-2 solve reports the third derivative without constraining it. Both modes test **sampled compatibility**. A triangulated surface cannot certify continuous CAD G2 or G3 across all intermediate points.
 
 Use `pins` keyed by mesh name, `smoothness` (default 2), `iterations` (default 4), paired `thickness` rules, `max_move` or `preview`. Override individual `tolerances` by metric. Defaults are 1e-6 position, 1e-5 first, 1e-3 second, 0.05 third, 0.001 degrees and 0.002 second_form. Recheck after any topology change. The dense solve is capped at 1,600 equations and 3,200 free vertices. The operation retains separate meshes. Use `shape weld` for a physical merge.
+
+To limit reflection changes across a seam, supply `reflection_views=[[0,0,1],[1,0,1]]` to `align`. Each is a world direction toward a distant viewer. For 1–16 directions the solver checks the angle between the two reflected rays at each boundary sample. The default bound is 0.002 degrees. Override it with `tolerances={"reflection_degrees":.001}`. Use `measure_only=True` first. Read `reflection_max_degrees` for the per-view peaks, `worst_view` for the zero-based view index and `worst_sample["reflection_degrees"]` for the rail location. Recheck after changing normals or geometry. This test uses geometric surface normals and excludes shader effects.
 
 ## Cut and rebuild a panel
 

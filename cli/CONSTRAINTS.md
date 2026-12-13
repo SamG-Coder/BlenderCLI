@@ -116,6 +116,24 @@ $view = '{"objects":["Sheet"],"landmarks":{"centre":{"object":"Sheet","vertex":6
 
 Use `pixels` with `size=[width,height]` and a top-left origin, or `points` with normalized coordinates. With `size`, the solver derives the camera aspect and returns `max_image_error_px` at the solved landmarks. The solver tolerance remains in scene units. Check the rendered view separately. Leave `lock_depth` off for multi-view reconstruction.
 
+## Calibrate perspective views
+
+`shape calibrate` fits one pinhole camera per view from shared 3D landmarks. Use a consistent world frame and pixels measured from the top left. You can supply literal world coordinates, `{"object":"Pivot"}` for an evaluated origin, or [base mesh anchors](MODELLING.md#fit-measurements-from-a-reference) with known indices, weights or groups.
+
+~~~python
+import bl_shape as s
+
+example = s.SHAPES["calibrate"]
+fit = s.calibrate(**example, cameras=["ViewA", "ViewB"], tolerance_px=.5)
+for view, report in zip(fit["views"], fit["reports"]):
+    print(view["matrix"], report["focal_px"], report["errors_px"])
+~~~
+
+- Each of 1–32 views needs `size=[width,height]` and `pixels={name:[x,y], ...}`. Different cameras can see different subsets. Use at least six non-coplanar points spread over the image and in depth for automatic initialization. The model assumes square pixels, zero skew and no lens distortion. The principal point defaults to the image centre. Set `principal=[cx,cy]` for a shifted crop.
+- A view's `focal_px` fixes the focal length. If it is unknown, the fit estimates it. For a near-planar set or a poor initial fit, pass `initial={"eye":[0,0,-5],"target":[0,0,0],"up":[0,-1,0],"focal_px":600}`. The focal length **inside** `initial` seeds a free lens. A seeded solve needs at least four points. Fix the lens if depth and focal length are ambiguous.
+- `robust_px` sets the pixel scale of a Cauchy loss. Inspect `beyond_robust_scale` and all per-point errors. `tolerance_px` here limits unweighted radial RMS per camera. Supply `check_pixels` with separate named observations to measure points withheld from the fit. Inspect `check_errors_px` independently. High errors can indicate misplaced points, an inconsistent model or incompatible images.
+- The normalized projection matrices work without creating scene objects. Optional `cameras` creates one Blender camera per view after the fits pass. Use the corresponding resolution and square pixels when rendering. The active camera and render settings stay unchanged.
+
 ## Fit multiple images
 
 Use two or more independently oriented views. Each view takes a Blender `camera` name, an orthographic `frame` or a 3 × 4 `matrix`. For homogeneous image coordinates (a,b,w) = P[x,y,z,1]ᵀ, the normalized point is (a/w,b/w) with positive w and top-left origin. The front and side matrices in [the example](../examples/shape_solve.py) cover four scene units horizontally and vertically.
@@ -123,7 +141,9 @@ Use two or more independently oriented views. Each view takes a Blender `camera`
 - `match` accepts a local `image` per view. Use foreground alpha or `"channel":"luma"` with a threshold in (0,1), default 0.5. Alternatively pass `size:[width,height]` and normalized `contour` points. A mask uses 24 rows by default. An explicit contour uses just its envelope unless `profile_rows` is positive, in which case the contour must be ordered around the boundary.
 - For each view, projected support in 64 directions measures the outer outline. Scanlines also compare the left and right intersections at corresponding fractions of image foreground height. This catches inward curves. Holes, occluded details and gaps between disjoint pieces can be invisible to this metric.
 - The solver distributes 32 field centres by farthest-point sampling and adjusts their coefficients by regularized least squares with a line search. Options include `controls`, `directions`, `radius`, `regularization`, world-space `pins`, `iterations` and `tolerance` in combined RMS pixels. The result includes the maximum error and RMS for each view. A sampled determinant at or below 0.01 rejects a candidate.
-- For features inside an outline, `solve` accepts a `points` map of landmark names to normalized pairs in each view. It reports `max_image_error_uv`. For example, an eye corner observed from the front and side supplies two measurements in each view. A calibrated camera supplies scale and depth information through the joint solve. The commands do not segment an unlabelled photograph, infer unknown cameras or infer invisible anatomical structures.
+- Add `landmarks={"ridge":{"object":"Panel","vertex":40}}` to `match` and `pixels={"ridge":[520,500]}` to each view where the point is observed. Use a vertex, weighted vertices, a vertex group or a starting surface hit. Supply either a contour or a mask for every view. A supplied `size` must agree with the mask.
+- `landmark_weight` scales the squared contribution of the named observations relative to the outline (default 1). `tolerance` still limits combined unweighted RMS. Set `tolerance_px` for a separate maximum radial error on **each** landmark. Inspect `reprojection` and `measured_max_error_px` on the staged mesh after thickness constraints, including on a preview.
+- For landmarks without silhouettes use `solve`. Its `points` map holds normalized coordinates and `pixels` holds pixel coordinates. Identify correspondences and any inferred depths explicitly. The tools cannot segment an unlabelled photograph or recover hidden structures.
 
 ## Refine and inspect topology
 

@@ -63,6 +63,8 @@ The [surface editing guide](SURFACES.md) covers curvature and reflection optimis
 | `relax`, `folds` | Smooth with curvature protection or generate normal displacement from guides and measured compression. |
 | `trace`, `paint` | Attach editable curves or write colour marks directly to surface vertices. |
 | `patch` | Four rails named `bottom`, `top`, `left`, `right`. Specify 3D points left to right along rows and bottom to top along columns. Corners must match. Chord lengths parameterize each rail. A Coons patch combines the four sampled boundaries. `u` and `v` set face counts. |
+| `network` | Interpolate two families of [crossing curves](MODELLING.md#shape-a-panel-through-interior-curves). Supply `rows` and `columns`. Here `u` and `v` count subdivisions per span. |
+| `aperture` | Cut a rounded or [polygonal opening](MODELLING.md#fit-a-curved-opening) into a copy of a mesh, optionally over a backing surface. |
 | `blend` | Join paired 3D rails `start` and `end`. Optional `before` and `after` guides set the transverse tangent directions. Each row has the same number of points. `steps`, `tension` and `closed` control the Hermite strip. The strip is its own mesh. Use G2 and second guides for curvature, then weld the matching boundaries. |
 | `optimize` | Constrain a height edit, preserve groups and boundaries, minimise curvature variation and reflection distortion and verify the result. |
 | `align` | Measure or match sampled second- or third-order boundary derivatives across several quad strips in one solve. |
@@ -105,7 +107,9 @@ The [constraint guide](CONSTRAINTS.md) gives examples, return values and limits 
 | `blend` | Choose `continuity:"G2"` with two neighbouring rows on both sides. Use `error` on blend or loft for adaptive sampling. |
 | `shell`, `thickness` | Create a tagged offset shell or maintain clearance across two surfaces. Layer rules also work during deformation. |
 | `solve` | Set hard pins, lengths, angles, ratios, perimeters, symmetry, chains, optional aligned examples and calibrated 2D observations. |
-| `match` | Fit a shared field to two or more calibrated silhouettes. Run `examples/shape_solve.py` to try it on generated masks. |
+| `calibrate` | Estimate [perspective views](CONSTRAINTS.md#calibrate-perspective-views) from named world points and pixel observations. |
+| `match` | Fit a shared field to calibrated silhouettes and optional named surface points. Run `examples/shape_solve.py` to try it on generated masks. |
+| `sweep` | Check [sampled motion](ASSEMBLIES.md#check-moving-parts) against evaluated stationary surfaces without changing the pose. |
 | `differential` | Measure principal curvatures, quad flow, irregular vertices and active UV stretch on evaluated geometry. Use `name` and optional `vertices` for samples. |
 | `adapt` | Refine the evaluated mesh against a curvature estimate and length or budget limits. |
 | `flow` | Cut contour loops at surface distances from a feature, group, crease or set of seeds. |

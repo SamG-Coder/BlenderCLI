@@ -137,7 +137,7 @@ class Objective:
         if self.curvature:
             blocks.append(sections(jets) * (self.length**3 / 2) * self.weights)
         if self.reflection:
-            norm = np.sqrt(3 * len(self.views))
+            norm = np.sqrt(3 * len(self.views) / self.reflection)
             blocks.append(reflections(jets, self.views) * (self.length**3 / norm) * self.weights)
         return np.vstack(blocks).T if blocks else np.empty((len(jets), 0))
 

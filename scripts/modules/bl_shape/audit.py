@@ -4,9 +4,7 @@
 from collections import Counter
 from contextlib import contextmanager
 
-import bpy
 import numpy as np
-from mathutils.bvhtree import BVHTree
 
 
 def coordinates(mesh, world):
@@ -27,6 +25,8 @@ def triangles(mesh):
 
 @contextmanager
 def evaluated(name, *, curves=False):
+    import bpy
+
     from .inspection import TYPES, geometry
 
     obj = bpy.context.scene.objects[name]
@@ -61,6 +61,8 @@ def groups(edges):
 
 
 def tree(xyz, tris):
+    from mathutils.bvhtree import BVHTree
+
     return BVHTree.FromPolygons(xyz.tolist(), tris.tolist(), all_triangles=True)
 
 
@@ -144,11 +146,48 @@ def diagnostics(name, m, surface, intersections):
     return info
 
 
+def _contact_groups(contacts, surfaces, group_by):
+    """Summarize interface failures without inferring permission to intersect."""
+    import bpy
+
+    labels = {}
+    if isinstance(group_by, dict):
+        for label, names in group_by.items():
+            if not isinstance(label, str) or not label or not isinstance(names, (list, tuple)) or not names:
+                raise ValueError("Supply group labels and nonempty lists of surface names")
+            for name in names:
+                if name not in surfaces or name in labels:
+                    raise ValueError(f"Unknown or repeated surface in contact groups: {name}")
+                labels[name] = label
+    elif group_by in ("collection", "parent"):
+        for name in surfaces:
+            obj = bpy.context.scene.objects[name]
+            if group_by == "parent":
+                labels[name] = obj.parent.name if obj.parent else None
+            else:
+                labels[name] = " / ".join(sorted(c.name for c in obj.users_collection)) or None
+    else:
+        raise ValueError("Use collection, parent or named groups of objects")
+    groups = {}
+    for row in contacts:
+        if row["status"] == "clear":
+            continue
+        key = tuple(sorted((labels.get(n) for n in row["pair"]), key=lambda x: x or ""))
+        bucket = groups.setdefault(key, {"groups": list(key), "failed": 0, "accepted": 0,
+                                         "undeclared": 0, "examples": []})
+        bucket["accepted" if row["ok"] else "failed"] += 1
+        bucket["undeclared"] += int(not row["declared"])
+        if len(bucket["examples"]) < 3:
+            bucket["examples"].append(row["pair"])
+    return sorted(groups.values(), key=lambda r: (-r["failed"], -r["accepted"], str(r["groups"])))
+
+
 def audit(
     name=None, intersections=False, *, objects=None, check_pairs=(), all_pairs=False,
-    curves=False, details=False, strand_radius=False, size_limits=None, full=False,
+    curves=False, details=False, strand_radius=False, size_limits=None, full=False, group_by=None,
 ):
     """With a name, keep the original one-mesh report. Otherwise check an assembly."""
+    import bpy
     from itertools import combinations
 
     from .contacts import Surface, candidates_by_bounds, check, policies
@@ -161,10 +200,13 @@ def audit(
             raise ValueError("A full audit covers the entire scene. Omit name and objects")
         intersections = all_pairs = True
     if name is not None:
-        if objects is not None or size_limits is not None or any((check_pairs, all_pairs, curves, details, strand_radius)):
+        if objects is not None or size_limits is not None or group_by is not None or any(
+                (check_pairs, all_pairs, curves, details, strand_radius)):
             raise ValueError("Use objects instead of name for an assembly audit")
         return measure(name, intersections)
     rules = policies(check_pairs)
+    if group_by is not None and not (all_pairs or rules):
+        raise ValueError("Contact groups require all_pairs, full or explicit check_pairs")
     required = {n for pair in rules for n in pair}
     surfaces, rows, issues, checked = {}, [], [], set()
     counts = Counter()
@@ -237,6 +279,7 @@ def audit(
         "issues": issues, "pairs_checked": pair_count, "failed_pairs": failures, "contacts": contacts,
         "undeclared_overlaps": implicit_hits, "accepted_overlaps": accepted,
         **({"reports": rows} if details else {}),
+        **({"contact_groups": _contact_groups(contacts, surfaces, group_by)} if group_by is not None else {}),
     }
 
 

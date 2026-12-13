@@ -167,6 +167,26 @@ Use `{"within":["A","B","C"],"mode":"allow"}` for every pair in one group or `{"
 
 A crossing report gives triangle indices and a world-space example. A clearance failure gives two closest feature points on a violating pair. The distance is an example below the threshold. Use `shape gap` for vertex-to-surface statistics. These tests check surfaces and cannot establish solid containment, a watertight join or exact coplanar contact. Recheck evaluated geometry after pose or modifier changes.
 
+Use `group_by="collection"`, `group_by="parent"` or a mapping such as `{"Left":["A","B"],"Right":["C"]}` with `full`, `all_pairs` or explicit `check_pairs`. Each entry in `contact_groups` summarizes an interface with counts of failed, accepted and undeclared contacts plus up to three example pairs. Missing labels are null. The full pair results remain available in `contacts`. Grouping leaves every clearance rule in force.
+
+## Check moving parts
+
+Run `shape guide '{"topic":"motion"}'` for a complete slider example. For an existing hinge use the pivot's local axis and angles in degrees relative to the current pose.
+
+~~~python
+import bl_shape as s
+
+report = s.sweep(pivot="Hinge", axis=[0, 0, 1],
+                 angles=list(range(0, 91, 5)), minimum=.002)
+print(report["samples"], report["contacts"])
+if not report["ok"]:
+    raise ValueError("Review collisions before publishing the assembly")
+~~~
+
+With a named pivot, its geometric descendants and the pivot itself if geometric move together. Supply `moving` to choose specific objects. For a world-space rotation, pass a pivot point and an explicit moving list. For a translation use `distances` in scene units in place of `angles`. Without a named pivot the axis is in world space. `obstacles` defaults to the remaining scene surfaces.
+
+The check reads evaluated faces once, transforms copies rigidly and leaves the frame and object matrices unchanged. It tests each moving surface against the stationary set. It skips internal pairs within either set. Read `failures` for the full count across samples. `max_reports` caps only the detailed `contacts` (default 32). Check `truncated` and refine around small gaps. Up to 4,096 samples are supported. A pass covers the supplied poses only. It cannot rule out contact between samples, internal containment or collisions caused by changing a deforming rig.
+
 ## Curves and local folds
 
 Bind an existing 3D POLY or NURBS curve to a mesh with `shape bind`. Control points are numbered consecutively in spline order. Each spline keeps its rational weights, tilt and radius. Use single-user curve data without shape keys. A binding follows the source's base triangles. Include the curve in `followers` when editing or call `shape transfer` afterwards. Rebind after changing topology.

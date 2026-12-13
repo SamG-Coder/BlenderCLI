@@ -31,6 +31,29 @@ def seam(a,b,order=3):
 
 
 class Network(unittest.TestCase):
+    def test_reflected_rays_across_a_crease(self):
+        invoke(
+            "exec",
+            SETUP
+            + """
+make("A",0.)
+obj = make("B",1.)
+for vertex in obj.data.vertices:
+    vertex.co.z += .01 * (vertex.co.x - 1)
+obj.data.update()
+opts = [seam("A","B",2)]
+views = [[0,0,1],[0,1,0]]
+old = align(opts,reflection_views=views,measure_only=True)["seams"][0]
+assert old["maximum"]["position"] < 1.e-6
+assert old["maximum"]["reflection_degrees"] > 1 and old["worst_view"] == 0
+rejected(lambda:align(opts,tolerances={"reflection_degrees":.01}))
+rejected(lambda:align(opts,reflection_views=[[0,0,0]]))
+r = align(opts,reflection_views=views,tolerances={"reflection_degrees":.001},max_move=.01)
+assert max(r["after"][0]["reflection_max_degrees"]) <= .001, r
+assert align(opts,reflection_views=views,measure_only=True)["within_tolerance"]
+""",
+        )
+
     def test_g3_analytic_and_inspection(self):
         invoke(
             "exec",
