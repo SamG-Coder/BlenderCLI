@@ -406,8 +406,16 @@ def validate():
             vertices += len(mesh.vertices)
             if not mesh.vertices:
                 problems.append([ob.name, "empty mesh"])
-            # Blender validates float attributes (including position) in native code.
-            elif mesh.validate(clean_customdata=False):
+                continue
+            if bpy.app.version < (5, 4, 0):
+                # Stock Blender 5.0 can silently repair NaN positions in Mesh.validate().
+                import numpy as np
+                coords = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+                mesh.vertices.foreach_get("co", coords)
+                if not np.isfinite(coords).all():
+                    problems.append([ob.name, "non-finite vertex position"])
+                    continue
+            if mesh.validate(clean_customdata=False):
                 problems.append([ob.name, "invalid topology or attributes"])
         finally:
             evaluated.to_mesh_clear()
@@ -453,17 +461,23 @@ def _detect_device(prefs, backend, *, automatic=False):
         supported = [key for key, *_ in prefs.get_device_types(bpy.context) if key != "NONE"]
         if backend not in supported:
             raise ValueError(f"Choose auto, scene, cpu or a compiled GPU backend from {supported}")
-        devices = [d for d in prefs.get_device_list(backend)
-                   if d.type == backend and d.meets_driver_requirement]
+        devices = []
+        for device in prefs.get_device_list(backend):
+            if hasattr(device, "meets_driver_requirement"):
+                if device.type == backend and device.meets_driver_requirement:
+                    devices.append((device.id, device.name, device.has_openimagedenoise))
+            elif device[1] == backend:
+                # Blender 5.0 returns (name, type, id, ..., OIDN, ...) tuples.
+                devices.append((device[2], device[0], device[5]))
         if auto_metal:
             # Apple exposes a Metal display device in a VM. Cycles can enumerate it but
             # wait indefinitely on a render. Filter only that device, leaving physical
             # GPUs eligible and offscreen graphics contexts untouched.
-            devices = [d for d in devices if "paravirtual" not in d.id.casefold()]
+            devices = [d for d in devices if "paravirtual" not in d[0].casefold()]
         if not devices:
             raise RuntimeError(f"No compatible {backend} device detected")
-        result = (backend, tuple(d.id for d in devices), tuple(d.name for d in devices),
-                  any(d.has_openimagedenoise for d in devices))
+        ids, names, oidn = zip(*devices)
+        result = (backend, ids, names, any(oidn))
     _device_cache[key] = result
     return result
 

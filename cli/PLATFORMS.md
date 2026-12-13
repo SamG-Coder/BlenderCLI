@@ -103,3 +103,18 @@ python3 -m unittest discover -v -s checks -p 'test_*.py'
 ```
 
 These commands build a local runtime. A public package also needs the notices, examples, corresponding source and checksums described in [distribution notes](../DISTRIBUTION.md). For the exact v0.3.0 release inputs use the named source ZIP and the build instructions in the Linux archive or the separate Mac source patch ZIP. Use the Mac patch only with the original v0.3.0 source. Its changes are already included on `main`.
+
+### Optional macOS compatibility mode
+
+To try the Python command layer without compiling, run these commands from the checkout with desktop Blender installed in Applications.
+
+```sh
+./cli/blender-app.sh help
+./cli/blender-app.sh examples/panel.py out/compat/panel.blend
+./cli/blender-app.sh open out/compat/panel.blend validate
+./cli/blender-app.sh --stream < examples/scene.jsonl
+```
+
+Set `BLENDER_BIN` to the executable inside another Blender.app to select it. This launcher runs trusted scripts in background mode with factory settings. It requires the checkout's Python modules. The installed app supplies the file format, operators and render engines. Blender 5.0.1 lacks the quad sphere operator and uses the NumPy fallback for radial fields. The standalone `probe` command uses the app's Python library reader, so its results cover only the data blocks that reader exposes.
+
+To test this mode, run `BLENDERCLI_EXE="$PWD/cli/blender-app.sh" python3 -m unittest discover -s checks -p 'test_*.py'`. Native-only tests require the fork.

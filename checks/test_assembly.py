@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from test_cli import ROOT, call
+from test_cli import EXE, ROOT, call
 from test_shapes import stream
 
 
@@ -103,6 +103,7 @@ original = insert()
         self.assertEqual(rows[5]["result"], ["Grid", "Other"])
         self.assertEqual(rows[7]["result"], ["Grid", "Other", "Reduction"])
 
+    @unittest.skipIf(EXE == ROOT / "cli/blender-app.sh", "Native radial field requires the fork")
     def test_native_field_and_jacobian(self):
         results = stream(
             (
