@@ -33,10 +33,10 @@ Get-Content examples/scene.jsonl | & $b --stream
 ## Python and automation
 
 * `script` executes trusted Python with bpy available and returns printed text in the JSON result. This is the closest match to execute_blender_code. Its Python namespace lasts one call.
-* `exec` and `eval` share variables within the same process. Both have bpy available. Use eval for a JSON value. Native and regular Python logs go to stderr. Import modules like bmesh and mathutils normally.
-* Use `run` to execute a Python file inside a chain of verbs such as `run examples/car.py validate save out/car.blend`. The legacy flags including `-b`, `-P`, `--python-expr` and animation rendering are also available as separate invocations.
+* `run`, `exec` and `eval` share one live Python namespace with `bpy` available. A function defined by a file can use variables set by later commands. For example, `run examples/surface_tools.py eval "report['fibers']"` returns the generated strand count. Use `eval` for a JSON value. Native and regular Python logs go to stderr.
+* During `run` the script directory is on the import path and `sys.argv` contains the script name. Afterward `__file__` points to the last successful script. Save a module's own path at definition time if callbacks need it after another file runs. On failure, previous name bindings are restored. Changes to mutable objects, imported modules, Blender data and files can survive. A nonzero `SystemExit` reports a failed request. Use the direct file form for a separate process with script arguments. The legacy flags including `-b`, `-P`, `--python-expr` and animation rendering are also available as separate invocations.
 * Each verb invocation starts in an empty factory scene. Chain multiple verbs to work on one scene. For an agent, keep a single `--stream` process open. Write one UTF-8 JSON object per line, flush and read one reply per line. Drain stderr concurrently or redirect it to a file. Close stdin to exit.
-* Use `new` to reset the scene. Both `new` and `open` reset the exec/eval namespace. Never retain Python references to deleted data. Use separate processes for independent jobs.
+* Use `new` to reset the scene. Successful `new`, `open`, `undo` and `redo` reset the shared namespace. Never retain Python references to deleted data. Use separate processes for independent jobs.
 * The process has the same file and code execution permissions as its caller. Use trusted input only. Saving and exporting can overwrite files. Neither the CLI nor the optional test bridge is a sandbox.
 
 ```jsonl
@@ -50,9 +50,13 @@ Commands report `ok`, plus `result` or `error`. Chains stop on error. Syntax err
 
 ## Procedural modelling
 
+Start with [task recipes](MODELLING.md) for blended volumes, openings, projected details, directional folds, surface strands and measured landmarks. The installed `shape guide` returns runnable stream requests for each topic.
+
 Use [the shape command guide](SHAPES.md) for lofts, patches, tangent guides, landmark fitting, section measurements, topology checks and independent head generation. The [assembly guide](ASSEMBLIES.md) covers shape keys, rig adjustments, measured lengths, regional models and lower-detail meshes. The [surface editing guide](SURFACES.md) covers reflection and curvature optimisation, matching seams, trimming and calibrated normals. The [constraint guide](CONSTRAINTS.md) covers multi-view fitting, curvature, welding, thickness, proportions and topology. See [the modelling review](MODELLING_REVIEW.md) for what the checks can detect.
 
 ```powershell
+& $b shape guide '{}'
+& $b shape guide '{"topic":"fabric"}'
 & $b shape help
 & $b human help
 & $b human head '{"seed":4}' shape audit '{"name":"Head","intersections":true}' save out/head.blend

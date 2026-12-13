@@ -9,6 +9,48 @@ from .metrics import dot, norm, normalized
 from .surface import number
 
 
+def wave(xyz, tri, start, end, width, wavelength, height, *, across=None, bow=0.0,
+         variation=0.35, seed=0, phase=0.0):
+    """Localized wave train with directional compression, curved ridges and smooth phase drift."""
+    from .geometry import integer
+
+    a, b = points([start, end])
+    length = number(float(np.linalg.norm(b - a)), "direction length")
+    radius = number(width, "support radius")
+    period = number(wavelength, "wavelength")
+    if (not all(type(v) in (float, int) and np.isfinite(v) for v in (height, bow, variation, phase))
+            or not height or not 0 <= variation <= 1 or (bow and across is None)):
+        raise ValueError("Use nonzero height, variation in [0,1], finite phase and an across vector for bow")
+    d = xyz - a
+    axis = (b - a) / length
+    s = d @ axis
+    transverse = d - s[:, None] * axis
+    radius2 = dot(transverse, transverse) / radius**2
+    falloff = (np.maximum(1 - radius2, 0) * np.maximum(4 * (s / length) * (1 - s / length), 0))**3
+    if not np.any(falloff):
+        raise ValueError("No vertices in this wave support")
+    if across is not None:
+        side = points([across])[0]
+        side = side - (side @ axis) * axis
+        side /= number(float(np.linalg.norm(side)), "transverse direction")
+        u = (transverse @ side) / radius
+    else:
+        u = radius2
+    # Low-frequency perturbations of phase change spacing without adding a noise
+    # displacement. The guide's C2 envelope fixes both ends and the outer edge.
+    offsets = np.random.default_rng(integer(seed, 0, 2**32 - 1)).uniform(0, 2*np.pi, 3)
+    t = 2*np.pi * s / period
+    angle = 2*np.pi * (s - bow * u**2) / period + phase
+    angle += variation * (1.4 * np.sin(0.34*t + 1.7*u + offsets[0])
+                          + 0.55 * np.sin(0.57*t - 2.3*u + offsets[1]))
+    amplitude = 1 + 0.45 * variation * np.sin(0.42*t + 2.1*u + offsets[2])
+    # Check phase advance along mesh edges, including where the guide bends.
+    active = tri[(falloff[tri] > 0).any(axis=1)]
+    if np.max(np.ptp(angle[active], axis=1)) > np.pi * 0.500001:
+        raise ValueError("Resolve each curved wavelength with four edges or refine the mesh")
+    return height * falloff * amplitude * np.sin(angle)
+
+
 def profile(xyz, start, end, width, height, kind="drape"):
     """Compact C2 taper at the two ends and across the support cylinder."""
     a, b = points([start, end])
@@ -109,11 +151,12 @@ def strain_wave(batch, state, *, rest, direction, wavelength, origin=(0, 0, 0), 
     }
 
 
-def folds(name, guides=(), *, strain=None, max_slope=0.6, group=None, thickness=(), strict=True, **edit):
+def folds(name, guides=(), *, waves=(), strain=None, max_slope=0.6, group=None, thickness=(), strict=True, **edit):
     """Apply signed guides together so overlapping contributions share a single slope limit."""
     if (not isinstance(guides, (tuple, list)) or not all(isinstance(g, dict) for g in guides)
-            or (strain is not None and not isinstance(strain, dict)) or (not guides and not strain)):
-        raise ValueError("Supply fold guides or a strain specification")
+            or not isinstance(waves, (tuple, list)) or not all(isinstance(w, dict) for w in waves)
+            or (strain is not None and not isinstance(strain, dict)) or not (guides or waves or strain)):
+        raise ValueError("Supply fold guides, directional waves or a strain specification")
     limit = number(max_slope, "slope limit")
     batch = Batch([name], allow_keys=True)
     state = batch[name]
@@ -126,6 +169,8 @@ def folds(name, guides=(), *, strain=None, max_slope=0.6, group=None, thickness=
         amount, report["strain"] = strain_wave(batch, state, **strain)
     for guide in guides:
         amount += profile(xyz, **guide)
+    for spec in waves:
+        amount += wave(xyz, tri, **spec)
     weights = state.group_weights(group)
     state.fixed = weights == 0
     delta = vertex_normals(xyz, tri) * (amount * weights)[:, None]
@@ -154,6 +199,6 @@ def folds(name, guides=(), *, strain=None, max_slope=0.6, group=None, thickness=
             raise ValueError("Layer correction exceeds the fold slope limit")
     return batch.commit(strict or bool(layers), **edit) | report | {
         "thickness": layers,
-        "guides": len(guides), "affected": int(np.count_nonzero(norm(actual))),
+        "guides": len(guides), "waves": len(waves), "affected": int(np.count_nonzero(norm(actual))),
         "scale": scale, "peak_slope": measured,
     }

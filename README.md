@@ -60,9 +60,13 @@ For interactive agents, send a UTF-8 JSON object per line to stdin, flush, and r
 
 ## Procedural shapes
 
+Run `shape guide '{}'` to choose a task. The [modelling guide](cli/MODELLING.md) shows how to blend organic volumes, cut a curved opening around a support, attach mesh details, vary folds, distribute strands and fit reference pixels. The recipes run in empty scenes and require no external assets.
+
 From a build containing the [shape tools](cli/SHAPES.md), run `shape help` for general surfaces and measurements or `human help` for the original head study. Both groups work in command chains, Python files and streamed requests. The [constraint guide](cli/CONSTRAINTS.md) covers seam welding, curvature, wall thickness, proportions, calibrated images, adaptive refinement and feature loops. See [editing assemblies](cli/ASSEMBLIES.md) to fit regional shapes and keep keys, attachments and detail levels in sync. Use the matching source and installed modules together.
 
 ```powershell
+.\blender.exe shape guide '{"topic":"opening"}'
+.\blender.exe examples/surface_tools.py out/panel.blend
 .\blender.exe human head '{"seed":17}' shape audit '{"name":"Head","intersections":true}' save out/head.blend
 .\blender.exe examples/shape_study.py out/studio 17
 .\blender.exe examples/shape_solve.py out/fit
@@ -80,7 +84,7 @@ Use this with an extracted Windows build to edit the command layer or run the te
 
 ```powershell
 git clone --depth 1 --single-branch --filter=blob:none --sparse https://github.com/SamG-Coder/BlenderCLI.git commands
-git -C commands sparse-checkout set --no-cone '/AGENTS.md' '/cli/' '/scripts/modules/_bl_cli.py' '/scripts/modules/bl_shape/' '/checks/test_*.py' '/checks/shape_sweep.py' '/examples/shape_study.py' '/examples/shape_solve.py' '/examples/panel.py' '/examples/car.py' '/examples/scene.jsonl' '/README.md' '/LICENSE' '/DISTRIBUTION.md' '/.gitattributes' '/.lfsconfig'
+git -C commands sparse-checkout set --no-cone '/AGENTS.md' '/cli/' '/scripts/modules/_bl_cli.py' '/scripts/modules/bl_shape/' '/checks/test_*.py' '/checks/shape_sweep.py' '/examples/shape_study.py' '/examples/shape_solve.py' '/examples/surface_tools.py' '/examples/panel.py' '/examples/car.py' '/examples/scene.jsonl' '/README.md' '/LICENSE' '/DISTRIBUTION.md' '/.gitattributes' '/.lfsconfig'
 $env:BLENDERCLI_EXE = (Resolve-Path .\blender.exe).Path
 python -m unittest discover -s commands/checks -p "test*.py"
 ```

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Modified for BlenderCLI on 2026-12-13. Separate automatic and explicit Metal selection.
+# Modified for BlenderCLI on 2026-12-13. Share script definitions within a session.
 """Command mode for Blender's embedded Python. No socket, add-on or second process."""
 import json
 import math
@@ -606,6 +606,31 @@ def file_action(verb, path):
     return result
 
 
+def run_in_session(path, scope):
+    """Use the same globals for files, functions defined by them, and later commands."""
+    script = Path(path).resolve(strict=True)
+    code = compile(script.read_bytes(), str(script), "exec", dont_inherit=True)
+    saved = scope.copy()
+    argv, search = sys.argv, sys.path
+    try:
+        sys.argv = [str(path)]
+        sys.path = [str(script.parent), *search]
+        scope.update(__file__=str(script), __name__="__main__", __package__="", __spec__=None)
+        try:
+            exec(code, scope)
+        except SystemExit as exc:
+            # A file used inside a stream must not terminate its caller.
+            if exc.code is not None and exc.code != 0:
+                raise RuntimeError(f"{script.name} exited with {exc.code}") from exc
+    except BaseException:
+        # Restore name bindings. Edits to objects or the scene can still survive an error.
+        scope.clear()
+        scope.update(saved)
+        raise
+    finally:
+        sys.argv, sys.path = argv, search
+
+
 def dispatch(verb, args, scope, area=None):
     if verb not in VERBS:
         raise ValueError(f"Unknown verb {verb!r}. Use help for syntax.")
@@ -623,7 +648,7 @@ def dispatch(verb, args, scope, area=None):
     if verb == "help":
         return {"python": "blender.exe script.py [args ...]",
                 "standalone": "probe file.blend",
-                "modelling": ["shape help", "human help"],
+                "modelling": ["shape guide {}", "shape help", "human help"],
                 "cycles": "auto (default), scene (manual), cpu, optix, cuda, hip, metal, oneapi",
                 "version": bpy.app.version_string, "verbs": VERBS, "formats": sorted(FORMATS),
                 "shapes": {name: props for name, (_, props) in PRIMITIVES.items()} | {"rounded_box": BOX_DEFAULTS},
@@ -692,7 +717,7 @@ def dispatch(verb, args, scope, area=None):
         set_property(target, prop, args[1])
         return getattr(target, prop)
     if verb == "run":
-        runpy.run_path(value, run_name="__main__")
+        run_in_session(value, scope)
         return value
     if verb == "eval":
         return eval(value, scope)
@@ -813,19 +838,34 @@ def main(output_fd, python_file=False):
     with os.fdopen(output_fd, "w", encoding="utf-8", newline="\n") as out:
         if python_file:
             return run_file(out)
-        scope = {"bpy": bpy, "__name__": "__main__"}
-        if sys.argv[1:] == ["--stream"]:
-            failed = False
-            for line in sys.stdin.buffer:
-                if line.strip() and not respond(out, line, scope):
-                    failed = True
-            return int(failed)
+        # Keep __main__ importable for dataclasses, pickling and helper modules.
+        from types import ModuleType
+
+        old_main = sys.modules.get("__main__")
+        session = sys.modules["__main__"] = ModuleType("__main__")
+        session.bpy = bpy
         try:
-            commands = parse_chain(sys.argv[1:])
-        except ValueError as exc:
-            print(json.dumps({"ok": False, "error": {"type": "Usage", "message": str(exc)}}), file=out)
-            return 2
-        for request in commands:
-            if not respond(out, request, scope):
-                return 1
-        return 0
+            return run_commands(out, session.__dict__)
+        finally:
+            if old_main is None:
+                sys.modules.pop("__main__", None)
+            else:
+                sys.modules["__main__"] = old_main
+
+
+def run_commands(out, scope):
+    if sys.argv[1:] == ["--stream"]:
+        failed = False
+        for line in sys.stdin.buffer:
+            if line.strip() and not respond(out, line, scope):
+                failed = True
+        return int(failed)
+    try:
+        commands = parse_chain(sys.argv[1:])
+    except ValueError as exc:
+        print(json.dumps({"ok": False, "error": {"type": "Usage", "message": str(exc)}}), file=out)
+        return 2
+    for request in commands:
+        if not respond(out, request, scope):
+            return 1
+    return 0

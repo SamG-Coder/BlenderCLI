@@ -16,8 +16,18 @@ class Projection:
 
     @classmethod
     def from_view(cls, view, aspect=None):
-        if ("camera" in view) == ("matrix" in view):
-            raise ValueError("Specify a Blender camera or a 3 by 4 projection matrix")
+        if sum(key in view for key in ("camera", "matrix", "frame")) != 1:
+            raise ValueError("Specify one camera, projection matrix or orthographic frame")
+        if "frame" in view:
+            frame = np.asarray(view["frame"], float)
+            if frame.shape != (3, 3) or not np.isfinite(frame).all():
+                raise ValueError("Use frame [top-left point, right span, down span] in world units")
+            # Dual basis for the image plane, including oblique pixel axes.
+            origin, axes = frame[0], frame[1:]
+            if np.linalg.matrix_rank(axes) != 2:
+                raise ValueError("Use two independent frame axes")
+            basis = np.linalg.pinv(axes.T)
+            return cls(np.vstack((np.column_stack((basis, -basis @ origin)), [0, 0, 0, 1])))
         if "matrix" in view:
             return cls(view["matrix"])
         import bpy

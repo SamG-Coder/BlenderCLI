@@ -115,6 +115,7 @@ class Envelope:
         image=None,
         matrix=None,
         camera=None,
+        frame=None,
         contour=None,
         size=None,
         channel="alpha",
@@ -151,7 +152,7 @@ class Envelope:
                 edges = np.column_stack([order, np.roll(order, -1)])
                 self.spans = scanlines(pixels, edges, self.fractions, False)[0]
         self.camera = Projection.from_view(
-            {k: v for k, v in (("matrix", matrix), ("camera", camera)) if v is not None},
+            {k: v for k, v in (("matrix", matrix), ("camera", camera), ("frame", frame)) if v is not None},
             self.size[0] / self.size[1],
         )
         self.directions = directions

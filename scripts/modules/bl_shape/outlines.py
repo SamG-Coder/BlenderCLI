@@ -70,8 +70,8 @@ def measure_edges(name, pixels, edges, rows, pad):
 def projection(view, size=None):
     if view is None:
         return Projection([[1, 0, 0, 0], [0, 0, -1, 0], [0, 0, 0, 1]]), np.ones(2)
-    if not isinstance(view, dict) or view.keys() - {"camera", "matrix", "size"}:
-        raise ValueError("Expected a camera or projection matrix and image size")
+    if not isinstance(view, dict) or view.keys() - {"camera", "matrix", "frame", "size"}:
+        raise ValueError("Expected a camera, matrix or orthographic frame and image size")
     if size is not None and "size" in view:
         raise ValueError("The mask determines the view size")
     if size is None:

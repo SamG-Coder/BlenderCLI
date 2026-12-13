@@ -1,5 +1,7 @@
 # Shape construction in BlenderCLI
 
+Use `shape guide '{}'` to list tasks or `shape guide '{"topic":"organic"}'` for an executable sequence. See [building and fitting editable geometry](MODELLING.md) for `volume`, `aperture`, `conform`, `strands`, directional `folds` and surface landmarks.
+
 The `human` and `shape` commands run in Blender's embedded Python with its bundled NumPy. The construction tools work from coordinates. No downloaded model, external runtime or editor session is required. For inverse fitting you can supply calibrated image masks or landmarks. Use PowerShell 7 in the installed folder or point `$b` at the installed executable.
 
 For multi-part models see [evaluated bounds, silhouettes and contact checks](ASSEMBLIES.md#check-the-evaluated-assembly) and [surface-bound curves and folds](ASSEMBLIES.md#curves-and-local-folds).

@@ -105,6 +105,8 @@ To link related measurements automatically, supply `prior={"samples":[example_a,
 
 ## Fit one view at known depth
 
+See [reference fitting](MODELLING.md#fit-measurements-from-a-reference) for source pixels, weighted vertices, group centres, fractional constraints and the measured `tolerance_px` check.
+
 Use `shape solve` with `lock_depth=true` and one calibrated view when the starting mesh supplies reliable depth. Each observed landmark stays on its initial constant-depth plane within solver tolerance. The field moves neighbouring vertices smoothly. Unseen regions still depend on the starting geometry.
 
 ~~~powershell
@@ -116,7 +118,7 @@ Use `pixels` with `size=[width,height]` and a top-left origin, or `points` with 
 
 ## Fit multiple images
 
-Use two or more independently oriented views. Each view takes a Blender `camera` name or a 3 × 4 `matrix`. For homogeneous image coordinates (a,b,w) = P[x,y,z,1]ᵀ, the normalized point is (a/w,b/w) with positive w and top-left origin. The front and side matrices in [the example](../examples/shape_solve.py) cover four scene units horizontally and vertically.
+Use two or more independently oriented views. Each view takes a Blender `camera` name, an orthographic `frame` or a 3 × 4 `matrix`. For homogeneous image coordinates (a,b,w) = P[x,y,z,1]ᵀ, the normalized point is (a/w,b/w) with positive w and top-left origin. The front and side matrices in [the example](../examples/shape_solve.py) cover four scene units horizontally and vertically.
 
 - `match` accepts a local `image` per view. Use foreground alpha or `"channel":"luma"` with a threshold in (0,1), default 0.5. Alternatively pass `size:[width,height]` and normalized `contour` points. A mask uses 24 rows by default. An explicit contour uses just its envelope unless `profile_rows` is positive, in which case the contour must be ordered around the boundary.
 - For each view, projected support in 64 directions measures the outer outline. Scanlines also compare the left and right intersections at corresponding fractions of image foreground height. This catches inward curves. Holes, occluded details and gaps between disjoint pieces can be invisible to this metric.

@@ -60,6 +60,13 @@ def relation(kind, points, *, value=None, minimum=None, maximum=None, normal=Non
         return lambda p: weight * project(p)
     if normal is not None or offset != 0:
         raise ValueError("normal and offset are for planes and symmetry")
+    if kind == "fraction":
+        if len(points) != 3 or minimum is not None or maximum is not None:
+            raise ValueError("Use fraction with [start, intermediate, end] and a value in [0,1]")
+        fraction = _real(value)
+        if not 0 <= fraction <= 1:
+            raise ValueError("Use a fraction in [0,1]")
+        return lambda p: weight * (p[1] - ((1 - fraction) * p[0] + fraction * p[2]))
     if kind not in ("angle", "distance", "ratio", "perimeter"):
         raise ValueError(f"Unknown constraint {kind}")
     count, measure = {
@@ -229,7 +236,7 @@ def solve_points(
     if type(lock_depth) is not bool or (lock_depth and len(views) != 1):
         raise ValueError("Use lock_depth=true for exactly one calibrated view")
     for view in views:
-        if set(view) - {"matrix", "camera", "points", "pixels", "size", "weight", "aspect"}:
+        if set(view) - {"matrix", "camera", "frame", "points", "pixels", "size", "weight", "aspect"}:
             raise ValueError("Use shape match for image masks or supply named image points")
         if ("pixels" in view) == ("points" in view):
             raise ValueError("Supply normalized points or pixels with image size")
@@ -368,31 +375,27 @@ def solve(
     check_pairs=(),
     followers=(),
     armatures=(),
+    tolerance_px=None,
     **options,
 ):
     """Resolve surface anchors, solve their positions, then fit all meshes in one transaction."""
     from .deform import Batch
     from .geometry import LandmarkField
+    from .landmarks import fit_samples, measured, resolve
 
     if not isinstance(landmarks, dict) or not 0 < len(landmarks) <= 512:
         raise ValueError("Expected 1..512 named landmarks")
     batch = Batch(objects, allow_keys=True)
-    coords = {}
-    for key, ref in landmarks.items():
-        if isinstance(ref, dict):
-            if set(ref) != {"object", "vertex"}:
-                raise ValueError("Use object and vertex for a surface landmark")
-            state = batch[ref["object"]]
-            i = integer(ref["vertex"], 0, len(state.xyz) - 1)
-            state.fixed[i] = True
-            ref = state.before[i]
-        coords[key] = ref
+    views = options.get("views", ())
+    coords, samples = resolve(batch, landmarks, views)
     target, stats = solve_points(coords, **options)
     field = LandmarkField(list(coords.values()), target, radius, core_radius=core_radius)
+    fit_samples(field, coords, samples, target)
     minimum = batch.apply(field)
     if thickness:
         batch.protect(field.centers, radius)
     layers = batch.layers(thickness)
+    stats.update(measured(field, coords, samples, views, tolerance_px))
     return (
         batch.commit(
             strict or bool(layers),

@@ -57,10 +57,15 @@ class Anchors:
     weights: np.ndarray
 
     @classmethod
-    def project(cls, state, points):
-        """Freeze nearest triangles and their barycentric weights at bind time."""
+    def project(cls, state, points, *, direction=None):
+        """Freeze nearest or first ray-hit triangles and their barycentric weights at bind time."""
         index = tree(state.xyz, state.tris)
-        hits = [index.find_nearest(p) for p in points]
+        hits = ([index.find_nearest(p) for p in points] if direction is None else
+                [index.ray_cast(p, direction) for p in points])
+        return cls.from_hits(state, hits)
+
+    @classmethod
+    def from_hits(cls, state, hits):
         if any(hit[0] is None for hit in hits):
             raise ValueError("Cannot project to the source mesh")
         tris = state.tris[[hit[2] for hit in hits]]
@@ -152,6 +157,76 @@ def store_binding(obj, source, anchors, offsets):
         "offsets": packed(offsets),
         **anchors.record(),
     }
+
+
+def conform(source, template, name, *, direction=None, offset=0.0, relief=0.0,
+            max_distance=None, minimum=None, preview=False):
+    """Project a copy of a mesh detail onto a base mesh and retain its local relief and binding."""
+    from .contacts import Surface, check
+    from .draping import vertex_normals
+    from .geometry import points
+    from .metrics import normalized
+    from .surface import validate_mesh
+
+    check_name(name)
+    if source == template or bpy.context.mode != "OBJECT" or type(preview) is not bool:
+        raise ValueError("Use distinct meshes in Object Mode and a boolean preview")
+    if type(offset) not in (float, int) or not np.isfinite(offset):
+        raise ValueError("Use a finite signed offset")
+    number(relief, "relief factor", zero=True)
+    if direction is not None:
+        direction = points([direction])[0]
+        direction /= number(float(np.linalg.norm(direction)), "direction length")
+    elif relief:
+        raise ValueError("Relief requires a projection direction")
+    bpy.context.view_layer.update()
+    driver, detail = snapshot(source, False), snapshot(template, False)
+    if not len(detail.tris) or detail.obj.data.shape_keys:
+        raise ValueError("Use a mesh template with faces and no shape keys")
+    anchors = Anchors.project(driver, detail.xyz, direction=direction)
+    foot = anchors.evaluate(driver.xyz)
+    distance = float(np.linalg.norm(detail.xyz - foot, axis=1).max())
+    if max_distance is not None and distance > number(max_distance, "maximum distance", zero=True):
+        raise ValueError("Projection distance exceeds maximum")
+    # Smooth interpolation keeps relief continuous across diagonal triangle edges.
+    normals = normalized(anchors.evaluate(vertex_normals(driver.xyz, driver.tris)))
+    if np.any(~normals.any(axis=1)):
+        raise ValueError("Ambiguous support normal")
+    height = np.full(len(foot), float(offset))
+    if relief:
+        if np.any(normals @ direction >= 0):
+            raise ValueError("Relief must project onto the front of the support")
+        depth = detail.xyz @ direction
+        height += relief * (depth.max() - depth)
+    xyz = foot + normals * height[:, None]
+    mesh = detail.obj.data.copy()
+    obj = None
+    try:
+        mesh.vertices.foreach_set("co", np.ascontiguousarray(xyz, dtype="f").ravel())
+        if np.linalg.det(detail.matrix[:3, :3]) < 0:
+            mesh.flip_normals()
+        obj = bpy.data.objects.new(name, mesh)
+        for group in detail.obj.vertex_groups:
+            obj.vertex_groups.new(name=group.name)
+        coords, tris = validate_mesh(mesh)
+        if minimum is not None or offset > 0:
+            clearance = 0.0 if minimum is None else number(minimum, "minimum clearance", zero=True)
+            contact = check((source, name), Surface(driver.xyz, driver.tris), Surface(coords, tris),
+                            "clear", clearance)
+            if not contact["ok"]:
+                raise ValueError(f"Projection violates clearance at triangles {contact['triangles']}. "
+                                 "Refine the template with adapt or increase offset")
+        if not preview:
+            offsets = np.einsum("nij,nj->ni", frames(driver.xyz[anchors.indices]), coords - foot)
+            store_binding(obj, driver.obj, anchors, offsets)
+            bpy.context.scene.collection.objects.link(obj)
+        return {"name": name, "source": source, "bound": len(xyz), "preview": preview,
+                "max_distance": distance, "height": [float(height.min()), float(height.max())]}
+    finally:
+        if obj is None or not obj.users_collection:
+            if obj is not None:
+                bpy.data.objects.remove(obj, do_unlink=True)
+            bpy.data.meshes.remove(mesh)
 
 
 def bind(source, name, *, max_distance=None, replace=False, pins=()):

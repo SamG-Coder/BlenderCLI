@@ -6,6 +6,9 @@ from .geometry import LandmarkField, blend, loft, patch, profile, quad_caps, qua
 # Only Blender-side operations need bpy. Array geometry and the landmark
 # solver also work in a standalone Python process with NumPy.
 _OPERATIONS = {
+    "guide": "discovery",
+    "volume": "implicit",
+    "aperture": "apertures",
     "preflight": "subdivision",
     "recap": "subdivision",
     "bounds": "inspection",
@@ -21,7 +24,9 @@ _OPERATIONS = {
     "morph": "regional_fit",
     "lod": "bindings",
     "bind": "bindings",
+    "conform": "bindings",
     "trace": "paths",
+    "strands": "fibers",
     "paint": "pigment",
     "transfer": "bindings",
     "optimize": "panels",
@@ -95,6 +100,12 @@ def make_mesh(name, xyz, faces):
 
 
 SHAPES = {
+    "guide": {},
+    "volume": {
+        "name": "Junction", "voxel": 0.035, "smooth": 0.12,
+        "parts": [{"center": [0, 0, 0], "radii": [0.5, 0.4, 0.3]},
+                  {"start": [0.25, 0, 0], "end": [0.9, 0.1, 0], "radius": 0.23, "tip": 0.13}],
+    },
     "loft": {
         "name": "Hull",
         "sections": [[0, 1, -1, 1], [2, 0.8, -1, 0.7]],
@@ -113,6 +124,10 @@ SHAPES = {
         "right": [[1, 0, 0], [1, 1, 0]],
         "u": 16,
         "v": 16,
+    },
+    "aperture": {
+        "source": "Panel", "name": "Socket", "center": [0.5, 0.5, 0.1],
+        "u": [0.16, 0, 0], "v": [0, 0.1, 0], "pinch": 0.6, "crown": 0.015,
     },
     "differential": {"name": "Panel", "vertices": [0]},
     "relax": {"name": "Panel", "limit": 0.005, "preview": True},
@@ -152,6 +167,8 @@ SHAPES = {
     },
     "lod": {"source": "Panel", "name": "PanelLow", "ratio": 0.6},
     "bind": {"source": "Panel", "name": "PanelLow", "replace": True},
+    "conform": {"source": "Panel", "template": "PanelLow", "name": "Relief",
+                "offset": 0.01, "preview": True},
     "paint": {
         "name": "Panel", "attribute": "Tint", "points": [[0.5, 0.5, 0]], "radius": 0.15,
         "color": [0.55, 0.2, 0.08, 1], "preview": True,
@@ -161,6 +178,8 @@ SHAPES = {
         "source": "Panel", "name": "Trim", "points": [[0.1, 0.4, 0.1], [0.9, 0.4, 0.1]],
         "spacing": 0.02, "radius": 0.002, "offset": 0.003, "dash": [0.06, 0.03],
     },
+    "strands": {"source": "Panel", "name": "Fibers", "count": 48, "length": 0.08,
+                "radius": 0.002, "spacing": 0.012, "bend": [0.3, 0, 0], "seed": 4},
     "bounds": {"objects": ["Hull", "Panel"], "strand_radius": False},
     "silhouette": {"objects": ["Hull"], "rows": [0.2, {"at": 0.5, "width": 0.8}, 0.8]},
     "visibility": {"name": "Hull", "occluders": ["Panel"]},

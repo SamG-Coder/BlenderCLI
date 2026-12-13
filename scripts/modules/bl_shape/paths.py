@@ -78,12 +78,21 @@ def trace(source, name, points, spacing, radius, *, offset=0.0, inset=0.0, close
     if not np.isfinite(xyz).all():
         raise ValueError("Invalid projected coordinates")
     cyclic = closed and dash is None
+    bound_curve(name, driver, anchors, offsets, xyz, radius, paths, cyclic)
+    return {
+        "name": name, "source": source, "bound": len(xyz), "splines": len(paths),
+        "cyclic": cyclic, "max_distance": distance, "offset": offset,
+    }
+
+
+def bound_curve(name, driver, anchors, offsets, xyz, radius, paths, cyclic=False, taper=None, caps=True):
+    """Publish sampled paths and their control-point bindings only after all checks pass."""
     obj = None
     data = bpy.data.curves.new(name, "CURVE")
     try:
         data.dimensions = "3D"
         data.bevel_depth = radius
-        data.use_fill_caps = True
+        data.use_fill_caps = caps
         start = 0
         for path in paths:
             coords = xyz[start : start + len(path)]
@@ -96,6 +105,8 @@ def trace(source, name, points, spacing, radius, *, offset=0.0, inset=0.0, close
             values = np.ones((len(path), 4), "f")
             values[:, :3] = coords
             spline.points.foreach_set("co", values.ravel())
+            if taper is not None:
+                spline.points.foreach_set("radius", taper)
             spline.use_cyclic_u = cyclic
         obj = bpy.data.objects.new(name, data)
         store_binding(obj, driver.obj, anchors, offsets)
@@ -105,7 +116,3 @@ def trace(source, name, points, spacing, radius, *, offset=0.0, inset=0.0, close
             bpy.data.objects.remove(obj, do_unlink=True)
         bpy.data.curves.remove(data)
         raise
-    return {
-        "name": name, "source": source, "bound": len(xyz), "splines": len(paths),
-        "cyclic": cyclic, "max_distance": distance, "offset": offset,
-    }
