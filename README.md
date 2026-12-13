@@ -4,7 +4,7 @@
 
 Run Blender Python from a terminal, build scenes in a command chain, or keep one process alive for an agent. BlenderCLI is an independent Windows x64 fork of [Blender 5.4 Alpha](https://projects.blender.org/blender/blender/commit/233c5ae4e04cfa9c524bfba48445c7da0dc79cd1). It starts headless and uses Blender's own data, modifiers, exporters and Cycles renderer.
 
-**[Download the Windows build and matching source](https://github.com/SamG-Coder/BlenderCLI/releases)** · [Command guide](cli/README.md) · [Licenses and source](DISTRIBUTION.md)
+**[Download the Windows build and matching source](https://github.com/SamG-Coder/BlenderCLI/releases)** · [Agent quick start](AGENTS.md) · [Command guide](cli/README.md) · [Licenses and source](DISTRIBUTION.md)
 
 ## Run in a minute
 
@@ -65,7 +65,7 @@ Use this with an extracted Windows build to edit the command layer or run the te
 
 ```powershell
 git clone --depth 1 --single-branch --filter=blob:none --sparse https://github.com/SamG-Coder/BlenderCLI.git commands
-git -C commands sparse-checkout set --no-cone '/cli/' '/scripts/modules/_bl_cli.py' '/scripts/modules/bl_shape/' '/checks/test_cli.py' '/checks/test_shapes.py' '/checks/test_constraints.py' '/checks/shape_sweep.py' '/examples/shape_study.py' '/examples/shape_solve.py' '/examples/panel.py' '/examples/car.py' '/examples/scene.jsonl' '/README.md' '/LICENSE' '/DISTRIBUTION.md' '/.gitattributes' '/.lfsconfig'
+git -C commands sparse-checkout set --no-cone '/AGENTS.md' '/cli/' '/scripts/modules/_bl_cli.py' '/scripts/modules/bl_shape/' '/checks/test_*.py' '/checks/shape_sweep.py' '/examples/shape_study.py' '/examples/shape_solve.py' '/examples/panel.py' '/examples/car.py' '/examples/scene.jsonl' '/README.md' '/LICENSE' '/DISTRIBUTION.md' '/.gitattributes' '/.lfsconfig'
 $env:BLENDERCLI_EXE = (Resolve-Path .\blender.exe).Path
 python -m unittest discover -s commands/checks -p "test*.py"
 ```

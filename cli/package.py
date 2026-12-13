@@ -46,7 +46,7 @@ for kind in ['source','windows-x64']:
         for file in files:
             if file.startswith(('lib/','examples/comparisons/')) or (file.startswith('tests/') and file in fixture_data):continue
             p=Path(file)
-            if kind=='source' or file in ('README.md','LICENSE','COPYING','AUTHORS','DISTRIBUTION.md') or file.startswith(('doc/license/','examples/','cli/')):
+            if kind=='source' or file in ('README.md','AGENTS.md','LICENSE','COPYING','AUTHORS','DISTRIBUTION.md') or file.startswith(('doc/license/','examples/','cli/')):
                 if file in z.NameToInfo:continue
                 if kind=='windows-x64' and file=='LICENSE':
                     z.write(p,'LICENSE.txt')

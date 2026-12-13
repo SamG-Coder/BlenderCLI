@@ -156,4 +156,4 @@ python -m unittest discover -s checks -p "test*.py"
 
 ### Release checks
 
-From a committed checkout, build the target profile and run the tests. Run `python cli/package.py v0.1.0` from the checkout to write the two ZIPs and SHA256SUMS.txt under out. Review the manifest, extract the Windows ZIP in a fresh folder, point BLENDERCLI_EXE at its executable and repeat the tests. Keep the source archive with the Windows download. See [distribution notes](../DISTRIBUTION.md) and [measurements](BENCHMARK.md).
+From a committed checkout, build the target profile and run the tests. Run `python cli/package.py v0.2.0` with the intended release tag to write the two ZIPs and SHA256SUMS.txt under out. Review the manifest, extract the Windows ZIP in a fresh folder, point BLENDERCLI_EXE at its executable and repeat the tests. Keep the source archive with the Windows download. See [distribution notes](../DISTRIBUTION.md) and [measurements](BENCHMARK.md).
