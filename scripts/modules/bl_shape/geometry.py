@@ -52,7 +52,7 @@ def quads(rows, wrap=False):
     return np.stack([a[:-1, :-1], a[:-1, 1:], a[1:, 1:], a[1:, :-1]], axis=-1).reshape(-1, 4)
 
 
-def loft(sections, segments=64, steps=6, exponent=2.0, cap=True):
+def loft(sections, segments=64, steps=6, exponent=2.0, cap=True, *, error=None):
     """[Z, X radius, front Y, back Y, optional X centre] stations."""
     integer(segments, 4, 2048)
     integer(steps, 1, 256)
@@ -70,19 +70,28 @@ def loft(sections, segments=64, steps=6, exponent=2.0, cap=True):
     # Interpolate half-depth instead of independent limits, preserving positive thickness.
     s[:, 2:4] = np.column_stack([(s[:, 2] + s[:, 3]) / 2, (s[:, 3] - s[:, 2]) / 2])
     z = np.r_[np.linspace(s[:-1, 0], s[1:, 0], steps, endpoint=False).T.ravel(), s[-1, 0]]
-    p = profile(s, z)
     theta = np.arange(segments) * 2 * np.pi / segments
     x, y = np.sin(theta), -np.cos(theta)
     radius = (abs(x) ** exponent + abs(y) ** exponent) ** (-1 / exponent)
-    center = p[:, 3:4] if p.shape[1] == 4 else 0.0
-    grid = np.stack(
-        [
-            center + x * radius * p[:, 0:1],
-            p[:, 1:2] + y * radius * p[:, 2:3],
-            np.broadcast_to(z[:, None], (len(z), segments)),
-        ],
-        axis=-1,
-    )
+
+    def evaluate(z):
+        p = profile(s, z)
+        center = p[:, 3:4] if p.shape[1] == 4 else 0.0
+        grid = np.stack(
+            [
+                center + x * radius * p[:, 0:1],
+                p[:, 1:2] + y * radius * p[:, 2:3],
+                np.broadcast_to(z[:, None], (len(z), segments)),
+            ],
+            axis=-1,
+        )
+        return grid
+
+    if error is not None:
+        from .interpolation import refine
+
+        z = refine(evaluate, z, error, segments)
+    grid = evaluate(z)
     ids = np.arange(grid.size // 3).reshape(-1, segments)
     faces = quads(ids, True).tolist()
     if cap:
@@ -178,37 +187,33 @@ class LandmarkField:
         return float(minimum)
 
 
-def blend(start, end, before=None, after=None, steps=12, tension=1.0, closed=False):
-    """Hermite strip. Guides set transverse tangent directions at the boundaries."""
+def blend(
+    start,
+    end,
+    before=None,
+    after=None,
+    steps=12,
+    tension=1.0,
+    closed=False,
+    *,
+    continuity="G1",
+    before2=None,
+    after2=None,
+    error=None,
+):
+    """Join rails, optionally matching transverse curvature and refining locally."""
+    from .interpolation import Strip, refine
+
     integer(steps, 1, 512)
-    if type(closed) is not bool or not 0 < tension <= 3:
-        raise ValueError("Use boolean closed and tension in (0,3]")
-    a, b = points(start, minimum=3 if closed else 2), points(end)
-    if a.shape != b.shape or len(a) * (steps + 1) > 2_000_000:
-        raise ValueError("Use equal rail lengths and at most two million vertices")
-    span = np.linalg.norm(b - a, axis=1, keepdims=True)
-    if span.min() <= 1.0e-12:
-        raise ValueError("Rails touch at corresponding points")
-
-    def tangent(rail, guide, sign):
-        if guide is None:
-            return (b - a) * tension
-        g = points(guide)
-        if g.shape != rail.shape:
-            raise ValueError("Guide length differs from rail length")
-        delta = sign * (rail - g)
-        norm = np.linalg.norm(delta, axis=1, keepdims=True)
-        if norm.min() <= 1.0e-12:
-            raise ValueError("Zero tangent between rail and guide")
-        return delta * span * tension / norm
-
-    u = np.linspace(0.0, 1.0, steps + 1)[:, None, None]
-    grid = (
-        a
-        + (b - a) * (u * u * (3 - 2 * u))
-        + u * (1 - u) * ((1 - u) * tangent(a, before, 1) - u * tangent(b, after, -1))
-    )
-    ids = np.arange(grid.size // 3).reshape(steps + 1, len(a))
+    strip = Strip(start, end, before, after, before2, after2, continuity, tension)
+    n = len(strip.start)
+    if type(closed) is not bool or (closed and n < 3) or n * (steps + 1) > 2_000_000:
+        raise ValueError("Invalid strip resolution or closure")
+    t = np.linspace(0.0, 1.0, steps + 1)
+    if error is not None:
+        t = refine(strip.evaluate, t, error, n)
+    grid = strip.evaluate(t)
+    ids = np.arange(len(t) * n).reshape(-1, n)
     return grid.reshape(-1, 3), quads(ids, closed).tolist()
 
 

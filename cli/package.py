@@ -40,7 +40,7 @@ for kind in ['source','windows-x64']:
                 if p.name=='readme.html':continue
                 if p.as_posix() in z.NameToInfo:continue
                 z.write(root/'install'/p,p.as_posix())
-            shape_modules=['5.4/scripts/modules/bl_shape/'+name+'.py' for name in ('__init__','geometry','head','audit')]
+            shape_modules=['5.4/'+path for path in files if path.startswith('scripts/modules/bl_shape/') and path.endswith('.py')]
             for required in ['blender.exe','license/license.md','5.4/scripts/modules/_bl_cli.py','python313.dll',*shape_modules]:
                 if required not in z.NameToInfo:raise ValueError('Missing '+required)
         for file in files:

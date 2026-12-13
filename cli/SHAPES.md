@@ -1,6 +1,6 @@
 # Shape construction in BlenderCLI
 
-The `human` and `shape` commands run in Blender's embedded Python with its bundled NumPy. Everything starts from coordinates. There are no downloaded models, vendor libraries, reference photos, trained weights or editor sessions. Use PowerShell 7 in the installed folder or point `$b` at the installed executable.
+The `human` and `shape` commands run in Blender's embedded Python with its bundled NumPy. The construction tools work from coordinates. No downloaded model, external runtime or editor session is required. For inverse fitting you can supply calibrated image masks or landmarks. Use PowerShell 7 in the installed folder or point `$b` at the installed executable.
 
 ## Make a head
 
@@ -38,11 +38,26 @@ This is a static form study. The lids wrap solid eyeballs. The lips meet at a re
 |---|---|
 | `loft` | Increasing cross sections `[z, x_radius, y_min, y_max]` with optional fifth column `x_center` on every row. Shape-preserving cubic interpolation controls the centre and positive radii. `segments` controls angular resolution and `steps` controls subdivisions per interval. `exponent` 2 gives ellipses, larger values give flatter sides. `cap` accepts true, false or `"quads"` for convex sections with even segment counts. |
 | `patch` | Four rails named `bottom`, `top`, `left`, `right`. Specify 3D points left to right along rows and bottom to top along columns. Corners must match. Chord lengths parameterize each rail. A Coons patch combines the four sampled boundaries. `u` and `v` set face counts. |
-| `blend` | Join paired 3D rails `start` and `end`. Optional `before` and `after` guides set the transverse tangent directions. Each row has the same number of points. `steps`, `tension` and `closed` control the Hermite strip. The strip is its own mesh. Matching positions do not automatically weld adjacent objects. |
+| `blend` | Join paired 3D rails `start` and `end`. Optional `before` and `after` guides set the transverse tangent directions. Each row has the same number of points. `steps`, `tension` and `closed` control the Hermite strip. The strip is its own mesh. Use G2 and second guides for curvature, then weld the matching boundaries. |
 | `fit` | Fit existing independent meshes in `objects` from world-space `source` landmarks to `target` landmarks. Use `radius` for the distance of influence, `pins` for fixed positions and `mirror` for reflection across world X zero. This directly edits mesh positions. Use Object Mode and single-user meshes without shape keys. |
 | `section` | Slice `name` perpendicular to `axis` X, Y or Z at each value in `at`. Reports projected bounds, spans and summed intersection length. Lower-inclusive and upper-exclusive handling avoids counting coplanar edges twice. Disjoint loops contribute to one total length. |
 | `audit` | Count components, wire edges, open boundaries, inconsistent winding, overfull edges, degenerate triangles, face sizes and edge-length percentiles. Signed volume is available for closed, consistently oriented faces. Set `intersections` to true to check nonadjacent triangles with a bounding volume hierarchy. |
 | `gap` | Report distances from source vertices to the target surface and intersecting triangle pairs. Reverse the arguments to sample the other direction. This is a sampled diagnostic. It does not compute a guaranteed minimum clearance or certify that neither solid encloses the other. |
+
+### Measurements and topology
+
+The [constraint guide](CONSTRAINTS.md) gives examples, return values and limits for the following operations.
+
+| Action | Use |
+|---|---|
+| `weld` | Discover matching boundary edges, split coarser segments and check the joined surface. |
+| `blend` | Choose `continuity:"G2"` with two neighbouring rows on both sides. Use `error` on blend or loft for adaptive sampling. |
+| `shell`, `thickness` | Create a tagged offset shell or maintain clearance across two surfaces. Layer rules also work during deformation. |
+| `solve` | Set hard pins, lengths, angles, ratios, perimeters, symmetry, chains, optional aligned examples and calibrated 2D observations. |
+| `match` | Fit a shared field to two or more calibrated silhouettes. Run `examples/shape_solve.py` to try it on generated masks. |
+| `adapt` | Refine the evaluated mesh against a curvature estimate and length or budget limits. |
+| `flow` | Cut contour loops at surface distances from a feature, group, crease or set of seeds. |
+| `section` | Pass an arbitrary 3D normal and `loops:true` to measure each closed contour separately. |
 
 ### Example outside character modelling
 

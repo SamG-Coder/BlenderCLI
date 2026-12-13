@@ -60,6 +60,11 @@ def tree(xyz, tris):
     return BVHTree.FromPolygons(xyz.tolist(), tris.tolist(), all_triangles=True)
 
 
+def area_limit(spans):
+    """Use one relative triangle-area floor in audits and constructive operations."""
+    return float(max(spans)) ** 2 * 1.0e-12
+
+
 def measure(name, intersections=False):
     """Report connectivity, sampling, orientation and optionally triangle overlaps."""
     with evaluated(name) as (m, xyz, tris):
@@ -78,7 +83,7 @@ def measure(name, intersections=False):
         normals = np.cross(b - a, c - a)
         areas = 0.5 * np.linalg.norm(normals, axis=1)
         size = np.ptp(xyz, axis=0)
-        invalid = np.flatnonzero(areas <= max(size) ** 2 * 1.0e-12)
+        invalid = np.flatnonzero(areas <= area_limit(size))
         boundary = edges[counts == 1]
         rings = groups(boundary.tolist())
         parts = groups(edges.tolist())
@@ -137,46 +142,9 @@ def gap(source, target):
         }
 
 
-def section(name, at, axis="Z"):
-    """Measure plane cuts directly on the evaluated triangles in world space."""
-    if axis not in ("X", "Y", "Z") or not isinstance(at, list) or not 1 <= len(at) <= 512:
-        raise ValueError("Use axis X, Y or Z and 1..512 plane coordinates")
-    i = "XYZ".index(axis)
-    axes = [(i + 1) % 3, (i + 2) % 3]
-    cuts = []
+def section(name, at, axis="Z", *, loops=False):
+    """Measure axis-aligned or oblique cuts on evaluated geometry in world space."""
+    from .sections import sections
+
     with evaluated(name) as (_, xyz, tris):
-        along = xyz[tris, i]
-        low, high = along.min(axis=1), along.max(axis=1)
-        for height in at:
-            if type(height) not in (float, int) or not np.isfinite(height):
-                raise ValueError("Use finite numeric plane coordinates")
-            # Half-open intervals avoid counting both sides of a coplanar edge.
-            hit = tris[(low <= height) & (high > height)]
-            if not len(hit):
-                cuts.append({"at": height, "spans": None, "length": 0.0, "segments": 0})
-                continue
-            p = xyz[hit]
-            d = p[:, :, i] - height
-            mask = (d > 0) != np.roll(d > 0, -1, axis=1)
-            a, b = p[mask], np.roll(p, -1, axis=1)[mask]
-            delta = b - a
-            ends = a + delta * ((height - a[:, i]) / delta[:, i])[:, None]
-            segments = ends.reshape(-1, 2, 3)
-            lengths = np.linalg.norm(segments[:, 1] - segments[:, 0], axis=1)
-            # Tangencies at a vertex can collapse both ends to one point.
-            live = lengths > 1.0e-12
-            projected = segments[live].reshape(-1, 3)[:, axes]
-            if not len(projected):
-                cuts.append({"at": height, "spans": None, "length": 0.0, "segments": 0})
-                continue
-            cuts.append(
-                {
-                    "at": height,
-                    "minimum": projected.min(0).tolist(),
-                    "maximum": projected.max(0).tolist(),
-                    "spans": np.ptp(projected, axis=0).tolist(),
-                    "length": float(lengths[live].sum()),
-                    "segments": int(live.sum()),
-                }
-            )
-    return {"name": name, "axis": axis, "span_axes": "".join("XYZ"[j] for j in axes), "cuts": cuts}
+        return {"name": name, **sections(xyz, tris, at, axis, loops)}

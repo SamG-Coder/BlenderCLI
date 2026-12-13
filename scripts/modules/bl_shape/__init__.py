@@ -3,7 +3,29 @@
 
 from .geometry import LandmarkField, blend, loft, patch, profile, quads
 
-__all__ = ("LandmarkField", "blend", "command", "fit", "loft", "make_mesh", "patch", "profile", "quads")
+# Only Blender-side operations need bpy. Array geometry and the landmark
+# solver also work in a standalone Python process with NumPy.
+_OPERATIONS = {
+    "fit": "deform",
+    "thickness": "deform",
+    "solve": "constraints",
+    "match": "reference",
+    "shell": "layers",
+    "flow": "topology",
+    "adapt": "topology",
+    "weld": "seams",
+}
+__all__ = ("LandmarkField", "blend", "command", "loft", "make_mesh", "patch", "profile", "quads") + tuple(
+    _OPERATIONS
+)
+
+
+def __getattr__(name):
+    from importlib import import_module
+
+    if name not in _OPERATIONS:
+        raise AttributeError(name)
+    return getattr(import_module("." + _OPERATIONS[name], __name__), name)
 
 
 def make_mesh(name, xyz, faces):
@@ -51,52 +73,6 @@ def make_mesh(name, xyz, faces):
         raise
 
 
-def fit(objects, source, target, radius, pins=(), mirror=False):
-    """Solve a single smooth world-space field for one or more independent meshes."""
-    import bpy
-    import numpy as np
-
-    from .audit import coordinates
-
-    if bpy.context.mode != "OBJECT":
-        raise ValueError("Fit requires Object Mode")
-    if not isinstance(objects, list) or not objects or len(objects) != len(set(objects)):
-        raise ValueError("Expected a nonempty list of distinct mesh names")
-    field = LandmarkField(source, target, radius, pins, mirror)
-    pending = []
-    minimum = field.check_centers()
-    total, peak = 0, 0.0
-    bpy.context.view_layer.update()
-    for name in objects:
-        obj = bpy.context.scene.objects[name]
-        if obj.type != "MESH" or obj.data.shape_keys or obj.data.users > 1 or not obj.data.is_editable:
-            raise ValueError(f"{name} requires an editable single-user mesh without shape keys")
-        matrix = np.array(obj.matrix_world)
-        inverse = np.linalg.inv(matrix)
-        before = coordinates(obj.data, matrix)
-        after = field(before)
-        minimum = min(minimum, field.min_determinant(before))
-        peak = max(peak, float(np.linalg.norm(after - before, axis=1).max()))
-        total += len(before)
-        local = after @ inverse[:3, :3].T + inverse[:3, 3]
-        coords = np.ascontiguousarray(local, dtype="f").ravel()
-        if not np.isfinite(coords).all():
-            raise ValueError(f"Non-finite coordinates for {name}")
-        pending.append((obj.data, coords))
-    if not np.isfinite(minimum) or minimum <= 0.01:
-        raise ValueError("Field folds or collapses at a sample. Increase radius or reduce displacement.")
-    for mesh, data in pending:
-        mesh.vertices.foreach_set("co", data)
-        mesh.update()
-    return {
-        "objects": objects,
-        "vertices": total,
-        "max_move": peak,
-        "minimum_sampled_determinant": minimum,
-        "landmark_error": float(abs(field(source) - target).max()),
-    }
-
-
 SHAPES = {
     "loft": {
         "name": "Hull",
@@ -117,10 +93,13 @@ SHAPES = {
     },
     "blend": {
         "name": "Shoulder",
-        "start": [[0, 0, 0], [1, 0, 0]],
-        "end": [[0, 1, 1], [1, 1, 1]],
-        "before": [[0, -1, 0], [1, -1, 0]],
-        "after": [[0, 1, 2], [1, 1, 2]],
+        "start": [[0, 1, 0], [1, 1, 0]],
+        "end": [[0, 2, 1], [1, 2, 1]],
+        "before": [[0, 0, 0], [1, 0, 0]],
+        "before2": [[0, -1, 0], [1, -1, 0]],
+        "after": [[0, 2, 2], [1, 2, 2]],
+        "after2": [[0, 2, 3], [1, 2, 3]],
+        "continuity": "G2",
         "steps": 12,
         "tension": 1,
         "closed": False,
@@ -134,8 +113,35 @@ SHAPES = {
         "mirror": True,
     },
     "audit": {"name": "Hull", "intersections": True},
-    "section": {"name": "Hull", "axis": "Z", "at": [0.1, 1, 1.9]},
+    "section": {"name": "Hull", "axis": "Z", "at": [0.1, 1, 1.9], "loops": True},
     "gap": {"source": "Hull", "target": "Panel"},
+    "weld": {"objects": ["Panel", "Shoulder"], "name": "Joined", "tolerance": 0.00001},
+    "adapt": {"source": "Panel", "max_length": 0.05, "name": "Refined"},
+    "flow": {"source": "Panel", "seeds": [[0.5, 0.5, 0.1]], "offsets": [0.12, 0.23]},
+    "shell": {"source": "Shoulder", "thickness": 0.002, "tolerance": 0.00015},
+    "thickness": {"objects": ["Shell"], "rules": [{"shell": "Shell", "minimum": 0.0019}]},
+    "solve": {
+        "objects": ["Hull"],
+        "landmarks": {"top": [0, 0, 2], "base": [0, 0, 0]},
+        "pins": ["base"],
+        "constraints": [{"kind": "distance", "points": ["base", "top"], "value": 2.02}],
+        "radius": 1,
+    },
+    "match": {
+        "objects": ["Hull"],
+        "views": [
+            {
+                "matrix": [[0.25, 0, 0, 0.5], [0, 0, -0.25, 0.75], [0, 0, 0, 1]],
+                "size": [256, 256],
+                "contour": [[0.24, 0.75], [0.76, 0.75], [0.70, 0.25], [0.30, 0.25]],
+            },
+            {
+                "matrix": [[0, 0.25, 0, 0.5], [0, 0, -0.25, 0.75], [0, 0, 0, 1]],
+                "size": [256, 256],
+                "contour": [[0.25, 0.75], [0.75, 0.75], [0.675, 0.25], [0.25, 0.25]],
+            },
+        ],
+    },
 }
 
 
@@ -161,8 +167,8 @@ def command(group, action, options=None):
         xyz, faces = {"loft": loft, "patch": patch, "blend": blend}[action](**args)
         obj = make_mesh(name, xyz, faces)
         return {"name": obj.name, "vertices": len(xyz), "faces": len(faces)}
-    if action == "fit":
-        return fit(**options)
+    if action in _OPERATIONS:
+        return __getattr__(action)(**options)
     if action == "section":
         from .audit import section
 

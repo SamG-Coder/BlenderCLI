@@ -50,7 +50,7 @@ Commands report `ok`, plus `result` or `error`. Chains stop on error. Syntax err
 
 ## Procedural modelling
 
-Use [the shape command guide](SHAPES.md) for lofts, patches, tangent guides, landmark fitting, section measurements, topology checks and independent head generation. See [the modelling review](MODELLING_REVIEW.md) for what the checks can detect.
+Use [the shape command guide](SHAPES.md) for lofts, patches, tangent guides, landmark fitting, section measurements, topology checks and independent head generation. The [constraint guide](CONSTRAINTS.md) covers multi-view fitting, curvature, welding, thickness, proportions and topology. See [the modelling review](MODELLING_REVIEW.md) for what the checks can detect.
 
 ```powershell
 & $b shape help
