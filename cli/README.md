@@ -1,6 +1,6 @@
 # Blender CLI
 
-This fork starts Blender in background mode. On Windows use PowerShell 7 from the checkout.
+This fork starts Blender in background mode. On Windows use PowerShell 7 from the checkout. On [Linux or Apple Silicon](PLATFORMS.md), use `./blender` in the extracted package, forward slashes in paths and shell redirection such as `./blender --stream < examples/scene.jsonl`.
 
 ```powershell
 .\install\blender.exe .\examples\panel.py
@@ -118,6 +118,8 @@ Operator discovery includes context-dependent tools. `op` calls EXEC_DEFAULT. A 
 The benchmark-only MCP adapter exposes execute_blender_code. Scene inspection and camera rendering are available through CLI verbs. The CLI does not implement Blender MCP's live viewport app, remote generation, asset search services or telemetry.
 
 ## Build
+
+See the [native build guide](PLATFORMS.md) for Linux x64 and Apple Silicon. In a Mac virtual machine, automatic Cycles selection skips paravirtual Metal devices that can stall during rendering. Physical Apple GPUs remain eligible. Offscreen Metal drawing for EEVEE and Workbench is independent of the Cycles policy.
 
 See the [Windows library review](LIBRARIES.md) and [per-library inventory](LIBRARY_INVENTORY.md) for the default SDK selection, optional runtimes and dependency checks.
 

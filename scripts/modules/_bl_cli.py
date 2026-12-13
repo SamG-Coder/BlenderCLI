@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
+# Modified for BlenderCLI on 2026-12-13. Separate automatic and explicit Metal selection.
 """Command mode for Blender's embedded Python. No socket, add-on or second process."""
 import json
 import math
@@ -429,16 +430,19 @@ _device_cache = {}
 _last_device = None
 
 
-def _detect_device(prefs, backend):
-    if backend in _device_cache:
-        return _device_cache[backend]
+def _detect_device(prefs, backend, *, automatic=False):
+    # An explicit Metal request can include devices excluded from automatic selection.
+    auto_metal = automatic and backend == "METAL"
+    key = ("AUTO", backend) if auto_metal else backend
+    if key in _device_cache:
+        return _device_cache[key]
     if backend == "CPU":
         return ("CPU", (), ("CPU",), False)
     if backend == "AUTO":
         # Prefer hardware ray tracing. Do not initialize every installed driver.
         for candidate in ("OPTIX", "METAL", "CUDA", "HIP", "ONEAPI"):
             try:
-                result = _detect_device(prefs, candidate)
+                result = _detect_device(prefs, candidate, automatic=True)
             except (RuntimeError, ValueError, OSError):
                 continue
             break
@@ -450,11 +454,16 @@ def _detect_device(prefs, backend):
             raise ValueError(f"Choose auto, scene, cpu or a compiled GPU backend from {supported}")
         devices = [d for d in prefs.get_device_list(backend)
                    if d.type == backend and d.meets_driver_requirement]
+        if auto_metal:
+            # Apple exposes a Metal display device in a VM. Cycles can enumerate it but
+            # wait indefinitely on a render. Filter only that device, leaving physical
+            # GPUs eligible and offscreen graphics contexts untouched.
+            devices = [d for d in devices if "paravirtual" not in d.id.casefold()]
         if not devices:
             raise RuntimeError(f"No compatible {backend} device detected")
         result = (backend, tuple(d.id for d in devices), tuple(d.name for d in devices),
                   any(d.has_openimagedenoise for d in devices))
-    _device_cache[backend] = result
+    _device_cache[key] = result
     return result
 
 

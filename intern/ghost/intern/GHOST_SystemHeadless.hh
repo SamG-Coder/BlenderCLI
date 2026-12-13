@@ -1,3 +1,4 @@
+// Modified for BlenderCLI on 2026-12-13. Enable headless Metal rendering on macOS.
 /* SPDX-FileCopyrightText: 2022-2023 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -24,6 +25,11 @@
 class GHOST_WindowNULL;
 
 class GHOST_SystemHeadless : public GHOST_System {
+#if defined(__APPLE__) && defined(WITH_METAL_BACKEND)
+  /* The native Metal context uses Objective-C types. Keep them in the .mm implementation. */
+  static GHOST_IContext *createOffscreenMetalContext(const GHOST_ContextParams &params);
+#endif
+
  public:
   GHOST_SystemHeadless() : GHOST_System()
   { /* nop */
@@ -121,6 +127,10 @@ class GHOST_SystemHeadless : public GHOST_System {
     (void)context_params_offscreen;
 
     switch (gpu_settings.context_type) {
+#if defined(__APPLE__) && defined(WITH_METAL_BACKEND)
+      case GHOST_kDrawingContextTypeMetal:
+        return createOffscreenMetalContext(context_params_offscreen);
+#endif
 #ifdef WITH_VULKAN_BACKEND
       case GHOST_kDrawingContextTypeVulkan: {
 #  if defined(WITH_GHOST_SDL)

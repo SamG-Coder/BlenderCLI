@@ -4,12 +4,16 @@ BlenderCLI is an independent modified distribution of Blender. Blender Foundatio
 
 ## Changes and provenance
 
+- **13 December 2026** — added Linux x64 and Apple Silicon packages. The Mac build connects the offscreen Metal context, reports initialization failures on stderr, and skips paravirtual Metal devices during automatic Cycles selection. Its bundle uses the BlenderCLI icon and identifier and registers no document types.
+
 - **12 December 2026** — imported [Blender revision 233c5ae4e04cfa9c524bfba48445c7da0dc79cd1](https://projects.blender.org/blender/blender/commit/233c5ae4e04cfa9c524bfba48445c7da0dc79cd1). The initial snapshot is commit 24c1d26d. The fork removed interactive window backends, desktop integrations and related assets. Changes include command dispatch, background startup, file probing, the embedded Python command module, JSON Lines processing, checkpoints, preview rendering and automatic Cycles device selection.
 - **13 December 2026** — packaged the direct Python entry point, additional modeling commands, Windows terminal-cube icon, build profiles and release checks. The icon was generated with OpenAI image generation for this project and is included under the distribution terms. The upstream Blender logo is not the application's icon.
 - **13 December 2026** — v0.2.0 adds the agent guide, procedural shape and constraint tools, surface editing and measurement, and a reproducible vehicle example. This release also changes Windows runtime selection and shader storage. See the [surface guide](cli/SURFACES.md) and [Windows library review](cli/LIBRARIES.md).
 - Run `git diff 24c1d26d..HEAD` in a full checkout for the file-level changes. The release ZIPs carry the commit ID in `REVISION.txt`.
 
 ## Licenses and redistribution
+
+The [v0.3.0 release](https://github.com/SamG-Coder/BlenderCLI/releases/tag/v0.3.0) includes the Windows and Linux source in `BlenderCLI-v0.3.0-source.zip`. To reproduce the Mac build, also download `BlenderCLI-v0.3.0-macos-arm64-source-patch.zip` and follow its `BUILD-MACOS.txt`. The changes are already in the current checkout. The Linux archive includes `BUILD-LINUX.txt`. The dependency notices are in `license/license.md` on Linux and `licenses/license.md` on macOS. See [native builds](cli/PLATFORMS.md) for the dependency revisions and packaging steps.
 
 The combined executable is distributed under GPL version 3. Source files keep their individual SPDX identifiers, including GPL-2.0-or-later for much of Blender and Apache-2.0 for Cycles. The [license texts](doc/license/) include the older GPL for those source files. Preserve component copyright notices, terms, attribution and warranty disclaimers. The upstream dependency inventory is [release/license/license.md](https://github.com/SamG-Coder/BlenderCLI/blob/main/release/license/license.md) in source and `license/license.md` in the Windows archive. It includes Python, NumPy, OpenImageIO, OpenColorIO, USD, FFmpeg and other dependencies. The inventory covers optional upstream configurations as well as installed libraries.
 

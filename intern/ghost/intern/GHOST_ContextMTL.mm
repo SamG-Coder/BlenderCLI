@@ -1,3 +1,4 @@
+// Modified for BlenderCLI on 2026-12-13. Enable headless Metal rendering on macOS.
 /* SPDX-FileCopyrightText: 2013 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -9,33 +10,36 @@
  */
 
 #include "GHOST_ContextMTL.hh"
+#include "GHOST_SystemHeadless.hh"
 
 #import <Cocoa/Cocoa.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
 
 #include <cassert>
+#include <cstdio>
+#include <cstdlib>
 #include <mutex>
 #include <vector>
 
 static const MTLPixelFormat METAL_FRAMEBUFFERPIXEL_FORMAT_EDR = MTLPixelFormatRGBA16Float;
 
-static void ghost_fatal_error_dialog(const char *msg)
+/* A headless job has no event loop or user to dismiss a native alert. */
+[[noreturn]] static void ghost_metal_fatal_error(const char *msg)
 {
-  @autoreleasepool {
-    NSString *message = [NSString stringWithFormat:@"Error opening window:\n%s", msg];
+  std::fprintf(stderr, "Metal initialization failed: %s\n", msg);
+  std::exit(EXIT_FAILURE);
+}
 
-    NSAlert *alert = [[NSAlert alloc] init];
-
-    alert.messageText = @"Blender";
-    alert.informativeText = message;
-    alert.alertStyle = NSAlertStyleCritical;
-
-    [alert addButtonWithTitle:@"Quit"];
-    [alert runModal];
+GHOST_IContext *GHOST_SystemHeadless::createOffscreenMetalContext(
+    const GHOST_ContextParams &params)
+{
+  auto *context = new GHOST_ContextMTL(params, nil, nil);
+  if (!context->initializeDrawingContext()) {
+    delete context;
+    return nullptr;
   }
-
-  exit(1);
+  return context;
 }
 
 MTLCommandQueue *GHOST_ContextMTL::s_sharedMetalCommandQueue = nil;
@@ -71,7 +75,7 @@ GHOST_ContextMTL::GHOST_ContextMTL(const GHOST_ContextParams &context_params,
 
       owns_metal_device_ = true;
       if (!metalDevice) {
-        ghost_fatal_error_dialog(
+        ghost_metal_fatal_error(
             "[ERROR] Failed to create Metal device for offscreen GHOST Context.\n");
       }
 
@@ -302,7 +306,7 @@ void GHOST_ContextMTL::metalInit()
     NSError *error = nil;
     id<MTLLibrary> library = [device newLibraryWithSource:source options:options error:&error];
     if (error) {
-      ghost_fatal_error_dialog(
+      ghost_metal_fatal_error(
           "GHOST_ContextMTL::metalInit: newLibraryWithSource:options:error: failed!");
     }
 
@@ -321,7 +325,7 @@ void GHOST_ContextMTL::metalInit()
         newRenderPipelineStateWithDescriptor:desc
                                        error:&error];
     if (error) {
-      ghost_fatal_error_dialog(
+      ghost_metal_fatal_error(
           "GHOST_ContextMTL::metalInit: newRenderPipelineStateWithDescriptor:error: failed!");
     }
 
@@ -378,7 +382,7 @@ void GHOST_ContextMTL::metalUpdateFramebuffer()
 
     id<MTLTexture> overlayTex = [device newTextureWithDescriptor:overlayDesc];
     if (!overlayTex) {
-      ghost_fatal_error_dialog(
+      ghost_metal_fatal_error(
           "GHOST_ContextMTL::metalUpdateFramebuffer: failed to create Metal overlay texture!");
     }
     else {

@@ -6,7 +6,7 @@ BlenderCLI runs Blender headlessly. Use the local executable directly. It has Bl
 
 1. Identify the deliverable. For a **3D model**, build editable geometry and save a `.blend` with its source script. A render shows the result. If the user only wants an image, deliver the image.
 2. Inspect the supplied files and references. Identify the subject, scale, orientation, moving parts and features to preserve. Keep the user's names. Work on a copy of existing scenes and put new output under `out/<job>/` unless directed otherwise.
-3. Check the installed build before choosing commands. Run this in PowerShell 7 from the checkout or extracted Windows package.
+3. Check the installed build before choosing commands. On Linux or Apple Silicon run `./blender help` and `./blender shape help` in the extracted directory. See [native setup](cli/PLATFORMS.md). On Windows run this in PowerShell 7 from the checkout or extracted package.
 
 ~~~powershell
 $b = if ($env:BLENDERCLI_EXE) { $env:BLENDERCLI_EXE }

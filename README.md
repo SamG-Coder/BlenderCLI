@@ -2,11 +2,26 @@
 
 # BlenderCLI
 
-Run Blender Python from a terminal, build scenes in a command chain, or keep one process alive for an agent. BlenderCLI is an independent Windows x64 fork of [Blender 5.4 Alpha](https://projects.blender.org/blender/blender/commit/233c5ae4e04cfa9c524bfba48445c7da0dc79cd1). It starts headless and uses Blender's own data, modifiers, exporters and Cycles renderer.
+Run Blender Python from a terminal, build scenes in a command chain, or keep one process alive for an agent. BlenderCLI is an independent fork of [Blender 5.4 Alpha](https://projects.blender.org/blender/blender/commit/233c5ae4e04cfa9c524bfba48445c7da0dc79cd1) for Windows x64, Linux x64 and macOS on Apple Silicon. It starts headless and uses Blender's own data, modifiers, exporters and Cycles renderer.
 
-**[Download the Windows build and matching source](https://github.com/SamG-Coder/BlenderCLI/releases)** · [Agent quick start](AGENTS.md) · [Command guide](cli/README.md) · [Licenses and source](DISTRIBUTION.md)
+**[Download BlenderCLI and source](https://github.com/SamG-Coder/BlenderCLI/releases/latest)** · [Agent quick start](AGENTS.md) · [Command guide](cli/README.md) · [Licenses and source](DISTRIBUTION.md)
 
 ## Run in a minute
+
+Check your download against `SHA256SUMS.txt`. Extract the full package and keep its files together.
+
+### Linux x64 and Apple Silicon
+
+Open a terminal in the extracted directory. The Mac launcher needs the adjacent `BlenderCLI.app`. The app is ad hoc signed and has no Apple notarization. See [platform requirements and native builds](cli/PLATFORMS.md) for Linux libraries and macOS details.
+
+```sh
+./blender help
+./blender examples/panel.py "out/my panel.blend"
+./blender probe "out/my panel.blend"
+./blender open "out/my panel.blend" validate export out/panel.glb
+```
+
+### Windows x64
 
 Extract the entire Windows ZIP into a writable folder. Open PowerShell 7 there. No clone, standalone Python, CUDA toolkit or MCP server is required. Use a current Vulkan-capable graphics driver for GPU features. This is an unsigned preview build.
 
@@ -71,6 +86,8 @@ python -m unittest discover -s commands/checks -p "test*.py"
 ```
 
 ## Build or edit
+
+For Linux x64 or Apple Silicon, follow the [native build guide](cli/PLATFORMS.md). The commands below build the Windows release.
 
 For a small checkout, skip automatic LFS downloads. Run the preparation step only when compiling. It fetches the required data and the pinned Windows libraries. The C++ build still compiles Blender and needs substantial RAM, disk space and time.
 

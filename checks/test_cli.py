@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
+# Modified for BlenderCLI on 2026-12-13. Separate automatic and explicit Metal selection.
 """Black-box tests against the installed CLI. Run with a system Python."""
 import json
 import os
@@ -164,6 +165,39 @@ assert not _bl_cli._device_cache
         check = "_bl_cli._detect_device(p, 'AUTO')[0]"
         lines = invoke("exec", code, "eval", check, "eval", check, "eval", "p.calls")
         self.assertEqual([m["result"] for m in lines[1:]], ["CPU", "CPU", 1])
+
+    def test_cycles_metal_automatic_device_selection(self):
+        program = """
+from types import SimpleNamespace
+import _bl_cli
+
+def probe_metal(physical, explicit_first):
+    _bl_cli._device_cache.clear()
+    def device(name, oidn):
+        return SimpleNamespace(name=name, type='METAL', id='METAL_' + name,
+                               meets_driver_requirement=True, has_openimagedenoise=oidn)
+    devices = [device('Apple Paravirtual device (GPU)', True)]
+    if physical:
+        devices.append(device('Apple M4 (GPU)', False))
+    prefs = SimpleNamespace(get_device_types=lambda ctx: [('METAL',)],
+                            get_device_list=lambda backend: devices)
+    def detect(backend):
+        return _bl_cli._detect_device(prefs, backend)
+    if explicit_first:
+        direct = detect('METAL')
+    result = detect('AUTO')
+    if not explicit_first:
+        direct = detect('METAL')
+    return (result[0], result[2], result[3], direct[0], len(direct[1]), result is detect('AUTO'))
+"""
+        for first in (False, True):
+            with self.subTest(explicit_first=first):
+                replies = invoke("exec", program,
+                                 "eval", f"probe_metal(False, {first})",
+                                 "eval", f"probe_metal(True, {first})")
+                self.assertEqual(replies[-2]["result"], ["CPU", ["CPU"], False, "METAL", 1, True])
+                self.assertEqual(replies[-1]["result"],
+                                 ["METAL", ["Apple M4 (GPU)"], False, "METAL", 2, True])
 
     def test_cycles_python_render(self):
         data = (ROOT / "examples/scene.jsonl").read_bytes()
