@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2008 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -1395,7 +1396,6 @@ void ED_spacetype_image()
   st->duplicate = image_duplicate;
   st->operatortypes = image_operatortypes;
   st->keymap = image_keymap;
-  st->dropboxes = image_dropboxes;
   st->refresh = image_refresh;
   st->listener = image_listener;
   st->context = image_context;
@@ -1416,7 +1416,6 @@ void ED_spacetype_image()
   art->regionid = RGN_TYPE_WINDOW;
   art->keymapflag = ED_KEYMAP_GIZMO | ED_KEYMAP_TOOL | ED_KEYMAP_FRAMES | ED_KEYMAP_GPENCIL;
   art->init = image_main_region_init;
-  art->draw = image_main_region_draw;
   art->listener = image_main_region_listener;
   art->lock = REGION_DRAW_LOCK_BAKING;
   BLI_addhead(&st->regiontypes, art);
@@ -1431,8 +1430,6 @@ void ED_spacetype_image()
   art->message_subscribe = ED_area_do_mgs_subscribe_for_tool_ui;
   art->init = image_buttons_region_init;
   art->snap_size = ED_region_generic_panel_region_snap_size;
-  art->layout = image_buttons_region_layout;
-  art->draw = image_buttons_region_draw;
   BLI_addhead(&st->regiontypes, art);
 
   ED_uvedit_buttons_register(art);
@@ -1448,7 +1445,6 @@ void ED_spacetype_image()
   art->message_subscribe = ED_region_generic_tools_region_message_subscribe;
   art->snap_size = ED_region_generic_tools_region_snap_size;
   art->init = image_tools_region_init;
-  art->draw = image_tools_region_draw;
   BLI_addhead(&st->regiontypes, art);
 
   /* regions: tool header */
@@ -1458,7 +1454,6 @@ void ED_spacetype_image()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FRAMES | ED_KEYMAP_HEADER;
   art->listener = image_header_region_listener;
   art->init = image_header_region_init;
-  art->draw = image_tools_header_region_draw;
   art->message_subscribe = ED_area_do_mgs_subscribe_for_tool_header;
   BLI_addhead(&st->regiontypes, art);
 
@@ -1469,7 +1464,6 @@ void ED_spacetype_image()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FRAMES | ED_KEYMAP_HEADER;
   art->listener = image_header_region_listener;
   art->init = image_header_region_init;
-  art->draw = image_header_region_draw;
 
   BLI_addhead(&st->regiontypes, art);
 
@@ -1487,8 +1481,6 @@ void ED_spacetype_image()
   art->on_user_resize = asset::shelf::region_on_user_resize;
   art->context = asset::shelf::context;
   art->init = image_asset_shelf_region_init;
-  art->layout = asset::shelf::region_layout;
-  art->draw = asset::shelf::region_draw;
   BLI_addhead(&st->regiontypes, art);
 
   /* regions: asset shelf header */
@@ -1497,7 +1489,6 @@ void ED_spacetype_image()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_ASSET_SHELF | ED_KEYMAP_VIEW2D | ED_KEYMAP_FOOTER;
   art->init = asset::shelf::header_region_init;
   art->poll = asset::shelf::regions_poll;
-  art->draw = asset::shelf::header_region;
   art->listener = asset::shelf::header_region_listen;
   art->context = asset::shelf::context;
   BLI_addhead(&st->regiontypes, art);

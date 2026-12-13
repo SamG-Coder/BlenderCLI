@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2008 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -681,8 +682,6 @@ void ED_spacetype_nla()
   art = MEM_new_zeroed<ARegionType>("spacetype nla region");
   art->regionid = RGN_TYPE_WINDOW;
   art->init = nla_main_region_init;
-  art->draw = nla_main_region_draw;
-  art->draw_overlay = nla_main_region_draw_overlay;
   art->listener = nla_main_region_listener;
   art->message_subscribe = nla_main_region_message_subscribe;
   art->keymapflag = ED_KEYMAP_VIEW2D | ED_KEYMAP_ANIMATION | ED_KEYMAP_FRAMES;
@@ -696,7 +695,6 @@ void ED_spacetype_nla()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FRAMES | ED_KEYMAP_HEADER;
 
   art->init = nla_header_region_init;
-  art->draw = nla_header_region_draw;
 
   BLI_addhead(&st->regiontypes, art);
 
@@ -707,7 +705,6 @@ void ED_spacetype_nla()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FOOTER | ED_KEYMAP_FRAMES;
 
   art->init = nla_header_region_init;
-  art->draw = nla_header_region_draw;
   art->listener = nla_footer_region_listener;
 
   BLI_addhead(&st->regiontypes, art);
@@ -719,7 +716,6 @@ void ED_spacetype_nla()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FRAMES;
 
   art->init = nla_track_region_init;
-  art->draw = nla_track_region_draw;
   art->listener = nla_track_region_listener;
   art->message_subscribe = nla_track_region_message_subscribe;
 
@@ -733,7 +729,6 @@ void ED_spacetype_nla()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_FRAMES;
   art->listener = nla_region_listener;
   art->init = nla_buttons_region_init;
-  art->draw = nla_buttons_region_draw;
 
   BLI_addhead(&st->regiontypes, art);
 

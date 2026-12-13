@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2008 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -1184,8 +1185,6 @@ void ED_spacetype_action()
   art = MEM_new_zeroed<ARegionType>("spacetype action region");
   art->regionid = RGN_TYPE_WINDOW;
   art->init = action_main_region_init;
-  art->draw = action_main_region_draw;
-  art->draw_overlay = action_main_region_draw_overlay;
   art->listener = action_main_region_listener;
   art->message_subscribe = saction_main_region_message_subscribe;
   art->keymapflag = ED_KEYMAP_GIZMO | ED_KEYMAP_VIEW2D | ED_KEYMAP_ANIMATION | ED_KEYMAP_FRAMES;
@@ -1199,7 +1198,6 @@ void ED_spacetype_action()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FRAMES | ED_KEYMAP_HEADER;
 
   art->init = action_header_region_init;
-  art->draw = action_header_region_draw;
   art->listener = action_header_region_listener;
 
   BLI_addhead(&st->regiontypes, art);
@@ -1211,7 +1209,6 @@ void ED_spacetype_action()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FOOTER | ED_KEYMAP_FRAMES;
   art->init = action_header_region_init;
   art->poll = action_region_poll_hide_in_timeline;
-  art->draw = action_header_region_draw;
   art->listener = action_footer_region_listener;
 
   BLI_addhead(&st->regiontypes, art);
@@ -1223,7 +1220,6 @@ void ED_spacetype_action()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FRAMES;
 
   art->init = action_channel_region_init;
-  art->draw = action_channel_region_draw;
   art->listener = action_channel_region_listener;
   art->message_subscribe = saction_channel_region_message_subscribe;
 
@@ -1237,7 +1233,6 @@ void ED_spacetype_action()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_FRAMES;
   art->listener = action_region_listener;
   art->init = action_buttons_area_init;
-  art->draw = action_buttons_area_draw;
   art->poll = action_region_poll_hide_in_timeline;
 
   BLI_addhead(&st->regiontypes, art);

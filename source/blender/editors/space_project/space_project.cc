@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2026 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -214,8 +215,6 @@ void ED_spacetype_project()
   art->regionid = RGN_TYPE_WINDOW;
   art->flag = ARegionTypeFlag::UsePanelCategories;
   art->init = project_main_region_init;
-  art->layout = project_main_region_layout;
-  art->draw = project_main_region_draw;
   art->listener = project_main_region_listener;
   art->keymapflag = ED_KEYMAP_UI;
 
@@ -227,7 +226,6 @@ void ED_spacetype_project()
   art->prefsizey = HEADERY;
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_HEADER;
   art->init = project_header_region_init;
-  art->draw = project_header_region_draw;
   art->listener = project_header_region_listener;
 
   BLI_addhead(&st->regiontypes, art);
@@ -238,7 +236,6 @@ void ED_spacetype_project()
   art->flag = ARegionTypeFlag::HideSinglePanelCategories;
   art->prefsizex = UI_NAVIGATION_REGION_WIDTH;
   art->init = project_navigation_region_init;
-  art->draw = project_navigation_region_draw;
   art->listener = project_navigation_region_listener;
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_NAVBAR;
 
@@ -250,8 +247,6 @@ void ED_spacetype_project()
   art->prefsizey = HEADERY;
   art->poll = project_execute_region_poll;
   art->init = project_execute_region_init;
-  art->layout = ED_region_panels_layout;
-  art->draw = ED_region_panels_draw;
   art->listener = project_execute_region_listener;
   art->keymapflag = ED_KEYMAP_UI;
 

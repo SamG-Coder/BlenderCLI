@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2008 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -698,7 +699,6 @@ void ED_spacetype_outliner()
   st->duplicate = outliner_duplicate;
   st->operatortypes = outliner_operatortypes;
   st->keymap = outliner_keymap;
-  st->dropboxes = outliner_dropboxes;
   st->id_remap = outliner_id_remap;
   st->foreach_id = outliner_foreach_id;
   st->deactivate = outliner_deactivate;
@@ -712,7 +712,6 @@ void ED_spacetype_outliner()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D;
 
   art->init = outliner_main_region_init;
-  art->draw = outliner_main_region_draw;
   art->free = outliner_main_region_free;
   art->listener = outliner_main_region_listener;
   art->message_subscribe = outliner_main_region_message_subscribe;
@@ -726,7 +725,6 @@ void ED_spacetype_outliner()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_HEADER;
 
   art->init = outliner_header_region_init;
-  art->draw = outliner_header_region_draw;
   art->free = outliner_header_region_free;
   art->listener = outliner_header_region_listener;
   BLI_addhead(&st->regiontypes, art);

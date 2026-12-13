@@ -1,3 +1,4 @@
+# Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 # SPDX-FileCopyrightText: 2025 Blender Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
@@ -104,6 +105,7 @@ foreach(GLSL_FILE ${GLSL_SRC})
   glsl_to_c(${GLSL_FILE} GLSL_C GLSL_INC)
 endforeach()
 
+blender_pack_shaders(GLSL_C)
 blender_add_lib(bf_imbuf_opencolorio_shaders "${GLSL_C}" "" "" "")
 
 target_link_libraries(bf_imbuf_opencolorio PRIVATE bf_imbuf_opencolorio_shaders)

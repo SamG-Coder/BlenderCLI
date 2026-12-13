@@ -624,7 +624,7 @@ if(WIN32)
       CONFIGURATIONS Debug
     )
   endif()
-  if(EXISTS ${LIBDIR}/jolt/bin/jolt.dll) # 5.3+
+  if(BLENDER_FULL_WINDOWS_RUNTIME AND EXISTS ${LIBDIR}/jolt/bin/jolt.dll)
     windows_install_shared_manifest(
       FILES
         ${LIBDIR}/jolt/bin/jolt.dll
@@ -1104,10 +1104,12 @@ elseif(WIN32)
       DESTINATION "."
     )
   endif()
-  windows_install_shared_manifest(
-    FILES ${LIBDIR}/epoxy/bin/epoxy-0.dll
-    ALL
-  )
+  if(WITH_OPENGL_BACKEND OR BLENDER_FULL_WINDOWS_RUNTIME)
+    windows_install_shared_manifest(
+      FILES ${LIBDIR}/epoxy/bin/epoxy-0.dll
+      ALL
+    )
+  endif()
 
   if(WITH_VULKAN_BACKEND)
     windows_install_shared_manifest(
@@ -1155,12 +1157,14 @@ elseif(WIN32)
     unset(ASAN_DEBUG_DLL)
   endif()
   if(EXISTS ${LIBDIR}/openexr/bin/Iex.dll)
+    if(BLENDER_FULL_WINDOWS_RUNTIME)
+      windows_install_shared_manifest(FILES ${LIBDIR}/openexr/bin/OpenEXRUtil.dll RELEASE)
+    endif()
     windows_install_shared_manifest(
       FILES
         ${LIBDIR}/openexr/bin/Iex.dll
         ${LIBDIR}/openexr/bin/IlmThread.dll
         ${LIBDIR}/openexr/bin/OpenEXRCore.dll
-        ${LIBDIR}/openexr/bin/OpenEXRUtil.dll
         ${LIBDIR}/openexr/bin/OpenEXR.dll
         ${LIBDIR}/imath/bin/imath.dll
       RELEASE
@@ -1203,10 +1207,12 @@ elseif(WIN32)
   )
   unset(GMP_DLL)
 
-  windows_install_shared_manifest(
-    FILES ${LIBDIR}/gmp/lib/libgmpxx.dll
-    RELEASE
-  )
+  if(BLENDER_FULL_WINDOWS_RUNTIME)
+    windows_install_shared_manifest(
+      FILES ${LIBDIR}/gmp/lib/libgmpxx.dll
+      RELEASE
+    )
+  endif()
   windows_install_shared_manifest(
     FILES ${LIBDIR}/gmp/lib/libgmpxx_d.dll
     DEBUG
@@ -1712,10 +1718,12 @@ elseif(WIN32)
     ALL
   )
 
-  windows_install_shared_manifest(
-    FILES ${LIBDIR}/sdl/bin/SDL3.dll
-    ALL
-  )
+  if(WITH_SDL OR BLENDER_FULL_WINDOWS_RUNTIME)
+    windows_install_shared_manifest(
+      FILES ${LIBDIR}/sdl/bin/SDL3.dll
+      ALL
+    )
+  endif()
 
   if(WITH_SYSTEM_AUDASPACE)
     install(
@@ -2268,6 +2276,21 @@ endif()
 
 # -----------------------------------------------------------------------------
 # Post-install script
+
+if(WIN32 AND WITH_HEADLESS AND WITH_PYTHON AND WITH_PYTHON_INSTALL AND NOT WITH_PYTHON_MODULE)
+  # Use the build interpreter in isolated mode. Audit actual PE imports
+  # including optional Python extensions before accepting a slim runtime.
+  install(CODE "
+    if(NOT CMAKE_INSTALL_CONFIG_NAME STREQUAL \"Debug\")
+      set(_root \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}\")
+      execute_process(
+        COMMAND \"${PYTHON_EXECUTABLE}\" -I -S
+                \"${CMAKE_SOURCE_DIR}/cli/runtime_audit.py\" \"\${_root}\" --install
+        COMMAND_ERROR_IS_FATAL ANY
+      )
+    endif()
+  ")
+endif()
 
 if(POSTINSTALL_SCRIPT)
   install(SCRIPT ${POSTINSTALL_SCRIPT})

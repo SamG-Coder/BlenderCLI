@@ -1,3 +1,4 @@
+# Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 # SPDX-FileCopyrightText: 2006 Blender Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
@@ -524,6 +525,15 @@ function(blender_add_lib
   add_c_and_cxx_flags_custom_test(${name} PARENT_SCOPE)
 
   blender_add_lib__impl(${name} "${sources}" "${includes}" "${includes_sys}" "${library_deps}")
+
+  # Prefer compact code in headless registration and editor libraries. These
+  # directories own their compile flags. Keep the normal optimizer for kernels.
+  if(MSVC AND WITH_HEADLESS AND CMAKE_CXX_COMPILER_ID STREQUAL "MSVC"
+      AND name MATCHES "^bf_(rna$|editor_(space_.*|interface)$)")
+    string(REPLACE "/Ob2" "/Ob1" _flags "${CMAKE_CXX_FLAGS_RELEASE}")
+    set(CMAKE_CXX_FLAGS_RELEASE "${_flags}" PARENT_SCOPE)
+    target_compile_options(${name} PRIVATE "$<$<CONFIG:Release>:/Os;/Gw>")
+  endif()
 
   set_property(GLOBAL APPEND PROPERTY BLENDER_LINK_LIBS ${name})
 endfunction()
@@ -1162,7 +1172,6 @@ function(glsl_to_c
   cmake_path(SET _file_tmp  NORMALIZE "${CMAKE_CURRENT_BINARY_DIR}/${file_from}.tmp")
   cmake_path(SET _file_meta NORMALIZE "${CMAKE_CURRENT_BINARY_DIR}/${file_from}.hh")
   cmake_path(SET _file_info NORMALIZE "${CMAKE_CURRENT_BINARY_DIR}/${file_from}.info")
-  cmake_path(SET _file_to   NORMALIZE "${CMAKE_CURRENT_BINARY_DIR}/${file_from}.c")
   cmake_path(SET _file_dep  NORMALIZE "${CMAKE_CURRENT_BINARY_DIR}/${file_from}.d")
 
   # Turn include directories into absolute paths
@@ -1172,8 +1181,7 @@ function(glsl_to_c
     list(APPEND _inc_list ${_inc_path})
   endforeach()
 
-  list(APPEND ${list_to_add} ${_file_to})
-  source_group(Generated FILES ${_file_to})
+  set_property(DIRECTORY APPEND PROPERTY BLENDER_SHADER_SOURCES "${_file_tmp}")
   list(APPEND ${list_to_add} ${file_from})
   set(${list_to_add} ${${list_to_add}} PARENT_SCOPE)
 
@@ -1185,15 +1193,34 @@ function(glsl_to_c
       ${_file_from} ${_file_tmp} ${_file_meta} ${_file_info} ${_file_dep} ${_inc_list}
     DEPENDS ${_file_from} shader_tool)
 
-  add_custom_command(
-    OUTPUT  ${_file_to}
-    COMMAND "$<TARGET_FILE:datatoc>" ${_file_tmp} ${_file_to}
-    DEPENDS ${_file_tmp} datatoc)
-
   set_source_files_properties(${_file_tmp} PROPERTIES GENERATED TRUE)
-  set_source_files_properties(${_file_to}  PROPERTIES GENERATED TRUE)
   set_source_files_properties(${_file_meta}  PROPERTIES GENERATED TRUE)
   set_source_files_properties(${_file_info}  PROPERTIES GENERATED TRUE)
+endfunction()
+
+
+# Use a manifest instead of a command line with hundreds of source paths.
+function(blender_pack_shaders list_to_add)
+  get_property(_inputs DIRECTORY PROPERTY BLENDER_SHADER_SOURCES)
+  if(NOT _inputs)
+    return()
+  endif()
+  set(_list "${CMAKE_CURRENT_BINARY_DIR}/shader_sources.txt")
+  set(_packed "${CMAKE_CURRENT_BINARY_DIR}/shader_sources.c")
+  string(REPLACE ";" "\n" _paths "${_inputs}")
+  file(GENERATE OUTPUT "${_list}" CONTENT "${_paths}\n")
+  add_custom_command(
+    OUTPUT "${_packed}"
+    COMMAND "$<TARGET_FILE:shader_pack>" "${_list}" "${_packed}"
+    DEPENDS ${_inputs} "${_list}" shader_pack
+    VERBATIM
+  )
+  set_source_files_properties("${_packed}" PROPERTIES
+    INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/source/blender/datatoc"
+  )
+  list(APPEND ${list_to_add} "${_packed}")
+  set(${list_to_add} ${${list_to_add}} PARENT_SCOPE)
+  set_property(DIRECTORY PROPERTY BLENDER_SHADER_SOURCES "")
 endfunction()
 
 

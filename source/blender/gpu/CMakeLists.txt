@@ -1,3 +1,4 @@
+# Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 # SPDX-FileCopyrightText: 2006 Blender Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
@@ -11,6 +12,7 @@ set(INC
   shader_tool
   vulkan
   ../makesrna
+  ../datatoc
 
   # For theme color access.
   ../editors/include
@@ -861,6 +863,7 @@ foreach(GLSL_FILE ${GLSL_SRC})
   glsl_to_c(${GLSL_FILE} GLSL_C GLSL_INC)
 endforeach()
 
+blender_pack_shaders(GLSL_C)
 set(SHADER_C "")
 list(APPEND SHADER_C ${GLSL_C})
 if(WITH_METAL_BACKEND)
@@ -915,6 +918,7 @@ endif()
 
 blender_add_lib(bf_gpu "${SRC}" "${INC}" "${INC_SYS}" "${LIB}")
 add_library(bf::gpu ALIAS bf_gpu)
+target_link_libraries(bf_gpu PRIVATE bf::dependencies::zstd)
 target_link_libraries(bf_gpu PUBLIC
   bf_compositor_shaders
   bf_draw_shaders

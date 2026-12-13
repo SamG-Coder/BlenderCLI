@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2008 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -696,12 +697,9 @@ static void sample_apply(bContext *C, wmOperator *op, const wmEvent *event)
 
       info->color_manage = true;
     }
-
-    ED_node_sample_set(info->colf);
   }
   else {
     info->draw = 0;
-    ED_node_sample_set(nullptr);
   }
 
   BKE_image_release_ibuf(ima, ibuf, lock);
@@ -713,7 +711,6 @@ static void sample_exit(bContext *C, wmOperator *op)
 {
   ImageSampleInfo *info = static_cast<ImageSampleInfo *>(op->customdata);
 
-  ED_node_sample_set(nullptr);
   ED_region_draw_cb_exit(info->art, info->draw_handle);
   ED_area_tag_redraw(CTX_wm_area(C));
   MEM_delete(info);

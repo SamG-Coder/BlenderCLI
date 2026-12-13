@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2023 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -417,7 +418,6 @@ void ED_spacetype_console()
   st->duplicate = console_duplicate;
   st->operatortypes = console_operatortypes;
   st->keymap = console_keymap;
-  st->dropboxes = console_dropboxes;
   st->blend_read_data = console_blend_read_data;
   st->blend_write = console_space_blend_write;
 
@@ -427,8 +427,6 @@ void ED_spacetype_console()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D;
 
   art->init = console_main_region_init;
-  art->draw = console_main_region_draw;
-  art->cursor = console_cursor;
   art->event_cursor = true;
   art->listener = console_main_region_listener;
 #ifdef WITH_INPUT_IME
@@ -444,7 +442,6 @@ void ED_spacetype_console()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_HEADER;
 
   art->init = console_header_region_init;
-  art->draw = console_header_region_draw;
 
   BLI_addhead(&st->regiontypes, art);
 

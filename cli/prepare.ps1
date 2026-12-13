@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Fetch only the data needed by Windows x64 Release.
 [CmdletBinding()]
-param([switch]$Nvidia)
+param([switch]$Nvidia, [switch]$FullSdk)
 $ErrorActionPreference = 'Stop'
 function Invoke-CheckedGit {
     & git @args
@@ -25,7 +25,14 @@ try {
     }
     if ((git -C $lib rev-parse HEAD) -ne $pin) { throw "Wrong Windows libraries checkout. Expected $pin" }
     Remove-Item Env:GIT_LFS_SKIP_SMUDGE -ErrorAction SilentlyContinue
-    Invoke-CheckedGit -C $lib lfs pull '--exclude=**/*.pdb,**/*_d.lib,**/*_d.dll,**/*_debug.lib,**/*_debug.dll,llvm/**/Debug/**'
+    $exclude = @('**/*.pdb','**/*_d.lib','**/*_d.dll','**/*_debug.lib','**/*_debug.dll','llvm/**/Debug/**')
+    if (!$FullSdk) {
+        # Both Release profiles use Eigen headers and the SYCL runtime. Keep the
+        # SYCL libraries and DLLs for Embree and the Intel denoiser.
+        $exclude += @('llvm/lib/*.lib','dpcpp/bin/*.exe','eigen/lib/*_static.lib',
+                      'ceres/bin/ceres-debug.dll','ceres/lib/ceres-debug.lib')
+    }
+    Invoke-CheckedGit -C $lib lfs pull ("--exclude=" + ($exclude -join ','))
     if ($Nvidia) {
         if (!(Test-Path out/optix)) {
             Invoke-CheckedGit clone --depth 1 --branch v9.1.0 https://github.com/NVIDIA/optix-dev.git out/optix

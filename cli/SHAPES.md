@@ -55,6 +55,7 @@ The [constraint guide](CONSTRAINTS.md) gives examples, return values and limits 
 | `shell`, `thickness` | Create a tagged offset shell or maintain clearance across two surfaces. Layer rules also work during deformation. |
 | `solve` | Set hard pins, lengths, angles, ratios, perimeters, symmetry, chains, optional aligned examples and calibrated 2D observations. |
 | `match` | Fit a shared field to two or more calibrated silhouettes. Run `examples/shape_solve.py` to try it on generated masks. |
+| `differential` | Measure principal curvatures, quad flow, irregular vertices and active UV stretch on evaluated geometry. Use `name` and optional `vertices` for samples. |
 | `adapt` | Refine the evaluated mesh against a curvature estimate and length or budget limits. |
 | `flow` | Cut contour loops at surface distances from a feature, group, crease or set of seeds. |
 | `section` | Pass an arbitrary 3D normal and `loops:true` to measure each closed contour separately. |
@@ -97,3 +98,15 @@ From the source tree with the matching installed build, run these commands. The 
 python -m unittest discover -s checks -p "test*.py"
 .\install\blender.exe checks/shape_sweep.py out/shape/sweep.json 64
 ```
+
+## Differential geometry
+
+```powershell
+.\install\blender.exe human head shape differential '{"name":"Head","vertices":[0,100]}'
+```
+
+The fit uses an area-weighted normal field and a symmetric least-squares estimate of the change in normal along each edge. The two eigenvalues are signed curvatures in inverse scene units. Their signs depend on face winding. Invalid or underdetermined neighbourhoods return null. The direction of maximum signed curvature has arbitrary sign and is omitted on flat or nearly isotropic patches.
+
+`alignment_degrees` measures edge deviation from the closest principal axis, from 0 to 45 degrees. `adjacent_3_5` counts edges joining interior vertices of valence three and five. These are local diagnostics. A low count by itself does not establish good topology. `uv_ratio` reports corner singular-value ratios for the active UV map. A ratio of one means locally isotropic scaling. Degenerate corners are counted separately. The array API is `bl_shape.metrics.analyze(xyz, faces, uv=corner_uvs)`.
+
+Even convex caps now fill a regular grid by solving a discrete Laplace equation with fixed boundary positions. Above 256 boundary edges, reduction strips bound the solve size. This changes generated vertex indices. Existing saved meshes are untouched. For the procedural head, this reduced adjacent 3/5 pairs from 454 to zero. The denser fill increased vertices from 46,839 to 55,502 and median construction time from 104 to 116 ms over 67 parameter sets. The same sweep found no self-intersections or eye intersections.

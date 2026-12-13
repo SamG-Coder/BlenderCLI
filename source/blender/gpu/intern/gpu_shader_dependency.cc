@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2021 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -10,11 +11,16 @@
  */
 
 #include <algorithm>
+#include <cstdlib>
 #include <fmt/format.h>
 #include <iomanip>
 #include <iostream>
+#include <memory>
 #include <regex>
 #include <string>
+#include <zstd.h>
+
+#include "shader_archive.h"
 
 #include "BLI_map.hh"
 #include "BLI_string_ref.hh"
@@ -39,7 +45,7 @@ namespace blender {
 
 extern "C" {
 #define SHADER_SOURCE(filename_underscore, filename, filepath) \
-  extern char datatoc_##filename_underscore[];
+  extern const ShaderSourceEntry datatoc_##filename_underscore;
 #include "glsl_compositor_source_list.h"
 #include "glsl_draw_source_list.h"
 #include "glsl_eevee_source_list.h"
@@ -212,7 +218,7 @@ struct GPUSource {
       const char *datatoc,
       GPUFunctionDictionary *g_functions,
       GPUPrintFormatMap *g_formats,
-      std::function<void(GPUSource &, GPUFunctionDictionary *, GPUPrintFormatMap *)> metadata_fn)
+      void (*metadata_fn)(GPUSource &, GPUFunctionDictionary *, GPUPrintFormatMap *))
       : fullpath(path), filename(file), source(datatoc)
   {
     BLI_assert_msg(source.find("//") == std::string::npos &&
@@ -599,21 +605,44 @@ static bool force_printf_injection = false;
 static std::string osd_patch_basis;
 #endif
 
+/* The sources are referenced by string views throughout the GPU lifetime. Keep one
+ * stable backing allocation for each archive, even when the map grows. */
+static Map<const ShaderSourceArchive *, std::unique_ptr<char[]>> *g_archives = nullptr;
+
+static const char *shader_source_unpack(const ShaderSourceEntry &entry)
+{
+  const ShaderSourceArchive &archive = *entry.archive;
+  auto &buffer = g_archives->lookup_or_add_default(&archive);
+  if (!buffer) {
+    buffer = std::make_unique_for_overwrite<char[]>(archive.unpacked_size);
+    const size_t decoded = ZSTD_decompress(
+        buffer.get(), archive.unpacked_size, archive.data, archive.size);
+    if (decoded == 0 || decoded != archive.unpacked_size || buffer[decoded - 1] != '\0') {
+      /* An invalid embedded frame indicates a corrupt executable. */
+      CLOG_ERROR(&LOG, "Cannot decode bundled shader source archive");
+      std::abort();
+    }
+  }
+  BLI_assert(entry.offset < archive.unpacked_size);
+  return buffer.get() + entry.offset;
+}
+
 void gpu_shader_dependency_init()
 {
+  g_archives = new Map<const ShaderSourceArchive *, std::unique_ptr<char[]>>();
   g_formats = new GPUPrintFormatMap();
   g_sources = new GPUSourceDictionary();
   g_functions = new GPUFunctionDictionary();
 
+  struct BuiltinSource {
+    const char *path;
+    const char *filename;
+    const ShaderSourceEntry *entry;
+    void (*metadata)(GPUSource &, GPUFunctionDictionary *, GPUPrintFormatMap *);
+  };
+  static const BuiltinSource sources[] = {
 #define SHADER_SOURCE(filename_underscore, filename, filepath) \
-  g_sources->add_new(filename, \
-                     new GPUSource(filepath, \
-                                   filename, \
-                                   datatoc_##filename_underscore, \
-                                   g_functions, \
-                                   g_formats, \
-                                   gpu::shader::metadata_##filename_underscore));
-
+  {filepath, filename, &datatoc_##filename_underscore, gpu::shader::metadata_##filename_underscore},
 #include "glsl_gpu_source_list.h"
 
 #include "glsl_compositor_source_list.h"
@@ -629,6 +658,16 @@ void gpu_shader_dependency_init()
 #  include "glsl_osd_source_list.h"
 #endif
 #undef SHADER_SOURCE
+  };
+  for (const BuiltinSource &source : sources) {
+    g_sources->add_new(source.filename,
+                       new GPUSource(source.path,
+                                     source.filename,
+                                     shader_source_unpack(*source.entry),
+                                     g_functions,
+                                     g_formats,
+                                     source.metadata));
+  }
 #ifdef WITH_OPENSUBDIV
   osd_patch_basis = openSubdiv_getGLSLPatchBasisSource();
   osd_patch_basis = shader::SourceProcessor(
@@ -686,6 +725,8 @@ void gpu_shader_dependency_exit()
   delete g_formats;
   delete g_sources;
   delete g_functions;
+  delete g_archives;
+  g_archives = nullptr;
   g_formats = nullptr;
   g_sources = nullptr;
   g_functions = nullptr;

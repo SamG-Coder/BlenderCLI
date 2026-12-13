@@ -1,3 +1,4 @@
+# Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 # SPDX-FileCopyrightText: 2016 Blender Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
@@ -445,11 +446,23 @@ if(NOT JPEG_FOUND)
   set(JPEG_LIBRARIES ${LIBDIR}/jpeg/lib/libjpeg.lib)
 endif()
 
+# Keep an override for SDK variants and plugins with extra runtime consumers.
+option(WITH_CLI_FULL_RUNTIME "Install auxiliary Windows SDK runtimes" OFF)
+mark_as_advanced(WITH_CLI_FULL_RUNTIME)
+set(BLENDER_FULL_WINDOWS_RUNTIME OFF)
+if(WITH_CLI_FULL_RUNTIME OR NOT WITH_HEADLESS OR WITH_PYTHON_MODULE)
+  set(BLENDER_FULL_WINDOWS_RUNTIME ON)
+endif()
+
 set(EPOXY_ROOT_DIR ${LIBDIR}/epoxy)
 windows_find_package(Epoxy REQUIRED)
 if(NOT EPOXY_FOUND)
   set(EPOXY_INCLUDE_DIRS ${LIBDIR}/epoxy/include)
   set(EPOXY_LIBRARIES ${LIBDIR}/epoxy/lib/epoxy.lib)
+endif()
+if(NOT WITH_OPENGL_BACKEND AND NOT BLENDER_FULL_WINDOWS_RUNTIME AND NOT WITH_CYCLES_STANDALONE)
+  # Header consumers remain. Vulkan does not use the GL dispatch library.
+  set(EPOXY_LIBRARIES "")
 endif()
 
 set(PTHREADS_INCLUDE_DIRS ${LIBDIR}/pthreads/include)
@@ -1065,6 +1078,8 @@ if(WITH_GMP)
   else()
     set(GMP_DLL_LIB_NAME libgmp-10.lib)
   endif()
+  # The MSVC linker resolves diagnostic stream operators before eliminating
+  # unused functions. Keep the import library even when the DLL is unnecessary.
   set(GMP_LIBRARIES ${LIBDIR}/gmp/lib/${GMP_DLL_LIB_NAME}
     optimized ${LIBDIR}/gmp/lib/libgmpxx.lib
     debug ${LIBDIR}/gmp/lib/libgmpxx_d.lib

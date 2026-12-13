@@ -1,3 +1,4 @@
+# Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 # SPDX-FileCopyrightText: 2013 Blender Foundation
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
@@ -102,6 +103,7 @@ if(WITH_OPENSUBDIV)
     glsl_to_c(${GLSL_FILE} GLSL_C GLSL_INC)
   endforeach()
 
+  blender_pack_shaders(GLSL_C)
   blender_add_lib(bf_osd_shaders "${GLSL_C}" "" "" "")
 
   list(APPEND LIB

@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2023 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -815,9 +816,7 @@ void register_spacetype()
   art->lock = REGION_DRAW_LOCK_ALL;
 
   art->init = spreadsheet_main_region_init;
-  art->draw = spreadsheet_main_region_draw;
   art->listener = spreadsheet_main_region_listener;
-  art->cursor = spreadsheet_cursor;
   art->event_cursor = true;
   BLI_addhead(&st->regiontypes, art);
 
@@ -830,7 +829,6 @@ void register_spacetype()
   art->lock = REGION_DRAW_LOCK_ALL;
 
   art->init = spreadsheet_header_region_init;
-  art->draw = spreadsheet_header_region_draw;
   art->free = spreadsheet_header_region_free;
   art->listener = spreadsheet_header_region_listener;
   BLI_addhead(&st->regiontypes, art);
@@ -844,7 +842,6 @@ void register_spacetype()
   art->lock = REGION_DRAW_LOCK_ALL;
 
   art->init = spreadsheet_footer_region_init;
-  art->draw = spreadsheet_footer_region_draw;
   art->free = spreadsheet_footer_region_free;
   art->listener = spreadsheet_footer_region_listener;
   BLI_addhead(&st->regiontypes, art);
@@ -858,8 +855,6 @@ void register_spacetype()
   art->lock = REGION_DRAW_LOCK_ALL;
 
   art->init = spreadsheet_sidebar_init;
-  art->layout = ED_region_panels_layout;
-  art->draw = ED_region_panels_draw;
   art->free = spreadsheet_right_region_free;
   art->listener = spreadsheet_right_region_listener;
   BLI_addhead(&st->regiontypes, art);
@@ -873,7 +868,6 @@ void register_spacetype()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_FRAMES;
   art->lock = REGION_DRAW_LOCK_ALL;
   art->init = ED_region_panels_init;
-  art->draw = spreadsheet_dataset_region_draw;
   art->listener = spreadsheet_dataset_region_listener;
   spreadsheet_data_set_region_panels_register(*art);
   BLI_addhead(&st->regiontypes, art);

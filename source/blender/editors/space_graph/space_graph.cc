@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2008 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -1123,8 +1124,6 @@ void ED_spacetype_ipo()
   art = MEM_new_zeroed<ARegionType>("spacetype graphedit region");
   art->regionid = RGN_TYPE_WINDOW;
   art->init = graph_main_region_init;
-  art->draw = graph_main_region_draw;
-  art->draw_overlay = graph_main_region_draw_overlay;
   art->listener = graph_region_listener;
   art->message_subscribe = graph_region_message_subscribe;
   art->keymapflag = ED_KEYMAP_VIEW2D | ED_KEYMAP_ANIMATION | ED_KEYMAP_FRAMES;
@@ -1138,7 +1137,6 @@ void ED_spacetype_ipo()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FRAMES | ED_KEYMAP_HEADER;
   art->listener = graph_region_listener;
   art->init = graph_header_region_init;
-  art->draw = graph_header_region_draw;
 
   BLI_addhead(&st->regiontypes, art);
 
@@ -1148,7 +1146,6 @@ void ED_spacetype_ipo()
   art->prefsizey = HEADERY;
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FOOTER | ED_KEYMAP_FRAMES;
   art->init = graph_header_region_init;
-  art->draw = graph_header_region_draw;
   art->poll = action_region_poll_hide_in_driver_mode;
 
   BLI_addhead(&st->regiontypes, art);
@@ -1162,7 +1159,6 @@ void ED_spacetype_ipo()
   art->listener = graph_region_listener;
   art->message_subscribe = graph_region_message_subscribe;
   art->init = graph_channel_region_init;
-  art->draw = graph_channel_region_draw;
 
   BLI_addhead(&st->regiontypes, art);
 
@@ -1174,7 +1170,6 @@ void ED_spacetype_ipo()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_FRAMES;
   art->listener = graph_region_listener;
   art->init = graph_buttons_region_init;
-  art->draw = graph_buttons_region_draw;
 
   BLI_addhead(&st->regiontypes, art);
 

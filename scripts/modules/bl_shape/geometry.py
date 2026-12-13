@@ -217,22 +217,49 @@ def blend(
     return grid.reshape(-1, 3), quads(ids, closed).tolist()
 
 
+def _quad_grid(ring, ids, offset):
+    """Harmonic extension onto the regular grid with the given oriented perimeter."""
+    # Arrange opposing sides with equal edge counts. For 4m+2 loops the
+    # vertical sides have one more edge than the horizontal sides.
+    columns = len(ids) // 4
+    rows = len(ids) // 2 - columns
+    grid = np.zeros((rows + 1, columns + 1), dtype=np.int64)
+    edge = np.arange(grid.size).reshape(grid.shape)
+    order = np.r_[edge[0, :-1], edge[:-1, -1], edge[-1, :0:-1], edge[:0:-1, 0]]
+    grid.flat[order] = ids
+    shape = (rows - 1, columns - 1)
+    grid[1:-1, 1:-1] = np.arange(offset, offset + np.prod(shape)).reshape(shape)
+    p = np.zeros((*grid.shape, 3))
+    p.reshape(-1, 3)[order] = ring
+    rhs = p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:]
+
+    # The discrete sine basis diagonalizes the Dirichlet grid Laplacian.
+    def basis(size):
+        t = np.arange(1, size)
+        return np.sin(np.pi / size * np.outer(t, t)) * np.sqrt(2 / size), 2 - 2 * np.cos(np.pi / size * t)
+
+    a, y = basis(rows)
+    b, x = basis(columns)
+    interior = (a @ rhs.transpose(2, 0, 1) @ b) / (y[:, None] + x[None, :])
+    return (a @ interior @ b).transpose(1, 2, 0).reshape(-1, 3), quads(grid)
+
+
 def quad_caps(xyz, faces):
-    """Reduce convex even boundary loops in rings, avoiding a single high-valence pole."""
+    """Close convex even loops with quads, bounding the size of the regular grid."""
     extra, result = [], []
     for face in faces:
         if len(face) == 4:
             result.append(face)
             continue
-        if len(face) % 2 or len(face) < 4:
+        if len(face) < 4 or len(face) % 2:
             raise ValueError("Quad caps require even loops of at least four vertices")
         ids = list(face)
         ring = xyz[ids]
         center = np.mean(ring, axis=0)
-        while len(ids) > 10:
-            # Four edges become two with three quads. The final pair, if any,
-            # continues 1:1 so every interior boundary is even again.
-            groups, odd = divmod(len(ids), 4)
+        # Bound the dense solve at 63 x 63 unknowns. A reduction strip on very
+        # large perimeters keeps memory linear in the original boundary length.
+        while len(ids) > 256:
+            groups = len(ids) // 4
             keep = list(range(0, groups * 4, 2)) + list(range(groups * 4, len(ids)))
             ring = center + 0.56 * (ring[keep] - center)
             start = len(xyz) + len(extra)
@@ -243,17 +270,18 @@ def quad_caps(xyz, faces):
                 a, b, c, d, e = outer[4 * k : 4 * k + 5]
                 l, m, r = inside[2 * k : 2 * k + 3]
                 result.extend([[a, b, m, l], [b, c, d, m], [d, e, r, m]])
-            if odd:
+            if len(ids) % 4:
                 for i in (-3, -2):
                     result.append([outer[i], outer[i + 1], inside[i + 1], inside[i]])
-            ids = inner
-        if len(ids) == 4:
-            result.append(ids)
-        else:
-            i = len(xyz) + len(extra)
-            extra.append(center)
-            for k in range(0, len(ids), 2):
-                result.append([ids[k], ids[k + 1], ids[(k + 2) % len(ids)], i])
+            # Separate consecutive reduction bands with a strip of regular quads.
+            ring = center + 0.8 * (ring - center)
+            start = len(xyz) + len(extra)
+            extra.extend(ring)
+            ids = list(range(start, start + len(ring)))
+            result.extend(quads([inner, ids], True).tolist())
+        interior, cap = _quad_grid(ring, ids, len(xyz) + len(extra))
+        extra.extend(interior)
+        result.extend(cap.tolist())
     return (np.vstack([xyz, extra]) if extra else xyz), result
 
 

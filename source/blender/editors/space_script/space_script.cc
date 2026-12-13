@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2008 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -197,7 +198,6 @@ void ED_spacetype_script()
   art = MEM_new_zeroed<ARegionType>("spacetype script region");
   art->regionid = RGN_TYPE_WINDOW;
   art->init = script_main_region_init;
-  art->draw = script_main_region_draw;
   art->listener = script_main_region_listener;
   /* XXX: Need to further test this ED_KEYMAP_UI is needed for button interaction. */
   art->keymapflag = ED_KEYMAP_VIEW2D | ED_KEYMAP_UI | ED_KEYMAP_FRAMES;
@@ -211,7 +211,6 @@ void ED_spacetype_script()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_HEADER;
 
   art->init = script_header_region_init;
-  art->draw = script_header_region_draw;
 
   BLI_addhead(&st->regiontypes, art);
 

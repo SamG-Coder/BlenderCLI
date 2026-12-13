@@ -6,6 +6,7 @@ from .geometry import LandmarkField, blend, loft, patch, profile, quads
 # Only Blender-side operations need bpy. Array geometry and the landmark
 # solver also work in a standalone Python process with NumPy.
 _OPERATIONS = {
+    "differential": "metrics",
     "fit": "deform",
     "thickness": "deform",
     "solve": "constraints",
@@ -91,6 +92,7 @@ SHAPES = {
         "u": 16,
         "v": 16,
     },
+    "differential": {"name": "Panel", "vertices": [0]},
     "blend": {
         "name": "Shoulder",
         "start": [[0, 1, 0], [1, 1, 0]],

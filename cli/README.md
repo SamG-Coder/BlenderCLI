@@ -119,6 +119,8 @@ The benchmark-only MCP adapter exposes execute_blender_code. Scene inspection an
 
 ## Build
 
+See the [Windows library review](LIBRARIES.md) and [per-library inventory](LIBRARY_INVENTORY.md) for the default SDK selection, optional runtimes and dependency checks.
+
 Use 64-bit Windows, Visual Studio with Desktop development with C++, Windows SDK and Ninja, CMake, Git LFS and PowerShell 7. A system Python 3.11+ runs packaging and black-box tests. The release configuration was tested with Visual Studio 2026. The default build retains the modeling tools and CPU Cycles, skipping NVIDIA kernel compilation and SDK setup. It does not need a separate installed Blender.
 
 ```powershell

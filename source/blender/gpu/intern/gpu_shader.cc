@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2005 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -35,8 +36,6 @@
 #include <string>
 
 namespace blender {
-
-extern "C" char datatoc_gpu_shader_colorspace_lib_glsl[];
 
 static CLG_LogRef LOG = {"gpu.shader"};
 

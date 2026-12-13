@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2008 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -557,8 +558,6 @@ void ED_spacetype_userpref()
   art = MEM_new_zeroed<ARegionType>("spacetype userpref region");
   art->regionid = RGN_TYPE_WINDOW;
   art->init = userpref_main_region_init;
-  art->layout = userpref_main_region_layout;
-  art->draw = ED_region_panels_draw;
   art->listener = userpref_main_region_listener;
   art->keymapflag = ED_KEYMAP_UI;
   userpref_panels_register(*art);
@@ -572,7 +571,6 @@ void ED_spacetype_userpref()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_HEADER;
   art->listener = userpref_header_listener;
   art->init = userpref_header_region_init;
-  art->draw = userpref_header_region_draw;
 
   BLI_addhead(&st->regiontypes, art);
 
@@ -582,7 +580,6 @@ void ED_spacetype_userpref()
   art->flag = ARegionTypeFlag::HideSinglePanelCategories;
   art->prefsizex = UI_NAVIGATION_REGION_WIDTH;
   art->init = userpref_navigation_region_init;
-  art->draw = userpref_navigation_region_draw;
   art->listener = userpref_navigation_region_listener;
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_NAVBAR;
 
@@ -594,8 +591,6 @@ void ED_spacetype_userpref()
   art->prefsizey = HEADERY;
   art->poll = userpref_execute_region_poll;
   art->init = userpref_execute_region_init;
-  art->layout = ED_region_panels_layout;
-  art->draw = ED_region_panels_draw;
   art->listener = userpref_execute_region_listener;
   art->keymapflag = ED_KEYMAP_UI;
 

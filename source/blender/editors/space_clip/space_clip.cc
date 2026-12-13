@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2011 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -1248,7 +1249,6 @@ void ED_spacetype_clip()
   st->listener = clip_listener;
   st->context = clip_context;
   st->gizmos = clip_gizmos;
-  st->dropboxes = clip_dropboxes;
   st->refresh = clip_refresh;
   st->id_remap = clip_id_remap;
   st->foreach_id = clip_foreach_id;
@@ -1261,7 +1261,6 @@ void ED_spacetype_clip()
   art->regionid = RGN_TYPE_WINDOW;
   art->poll = clip_main_region_poll;
   art->init = clip_main_region_init;
-  art->draw = clip_main_region_draw;
   art->listener = clip_main_region_listener;
   art->keymapflag = ED_KEYMAP_GIZMO | ED_KEYMAP_FRAMES | ED_KEYMAP_UI | ED_KEYMAP_GPENCIL;
 
@@ -1273,7 +1272,6 @@ void ED_spacetype_clip()
   art->prefsizey = 240;
   art->poll = clip_preview_region_poll;
   art->init = clip_preview_region_init;
-  art->draw = clip_preview_region_draw;
   art->listener = clip_preview_region_listener;
   art->keymapflag = ED_KEYMAP_FRAMES | ED_KEYMAP_UI | ED_KEYMAP_VIEW2D;
 
@@ -1288,7 +1286,6 @@ void ED_spacetype_clip()
   art->poll = clip_properties_region_poll;
   art->init = clip_properties_region_init;
   art->snap_size = ED_region_generic_panel_region_snap_size;
-  art->draw = clip_properties_region_draw;
   art->listener = clip_properties_region_listener;
   BLI_addhead(&st->regiontypes, art);
   ED_clip_buttons_register(art);
@@ -1302,7 +1299,6 @@ void ED_spacetype_clip()
   art->poll = clip_tools_region_poll;
   art->listener = clip_props_region_listener;
   art->init = clip_tools_region_init;
-  art->draw = clip_tools_region_draw;
 
   BLI_addhead(&st->regiontypes, art);
 
@@ -1313,7 +1309,6 @@ void ED_spacetype_clip()
   art->keymapflag = ED_KEYMAP_FRAMES | ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_HEADER;
 
   art->init = clip_header_region_init;
-  art->draw = clip_header_region_draw;
   art->listener = clip_header_region_listener;
 
   BLI_addhead(&st->regiontypes, art);
@@ -1326,7 +1321,6 @@ void ED_spacetype_clip()
   art->poll = clip_channels_region_poll;
   art->listener = clip_channels_region_listener;
   art->init = clip_channels_region_init;
-  art->draw = clip_channels_region_draw;
 
   BLI_addhead(&st->regiontypes, art);
 

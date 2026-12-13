@@ -1,3 +1,4 @@
+# Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 # SPDX-FileCopyrightText: 2016 Blender Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
@@ -727,6 +728,7 @@ foreach(GLSL_FILE ${SHADER_SRC_WORKBENCH})
   glsl_to_c(${GLSL_FILE} GLSL_C GLSL_INC)
 endforeach()
 
+blender_pack_shaders(GLSL_C)
 blender_add_lib(bf_draw_shaders "${GLSL_C}" "" "" "")
 blender_set_target_unity_build(bf_draw_shaders 10)
 

@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2008 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -61,6 +62,9 @@
 
 namespace blender {
 
+/* BlenderCLI keeps spaces for serialized screens, RNA, contexts and operators.
+ * No window dispatches region drawing, mouse cursors or file drops. Leave those
+ * callbacks unregistered. Offscreen render passes have separate entry points. */
 void ED_spacetypes_init()
 {
   using namespace blender::ed;
@@ -179,14 +183,6 @@ void ED_spacemacros_init()
   ED_operatormacros_paint();
   ED_operatormacros_grease_pencil();
   ED_operatormacros_nla();
-
-  /* Register dropboxes (can use macros). */
-  ui::dropboxes_ui();
-  for (const std::unique_ptr<SpaceType> &type : BKE_spacetypes_list()) {
-    if (type->dropboxes) {
-      type->dropboxes();
-    }
-  }
 }
 
 void ED_spacetypes_keymap(wmKeyConfig *keyconf)

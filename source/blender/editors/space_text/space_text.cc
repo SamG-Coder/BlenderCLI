@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2008 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -513,7 +514,6 @@ void ED_spacetype_text()
   st->keymap = text_keymap;
   st->listener = text_listener;
   st->context = text_context;
-  st->dropboxes = text_dropboxes;
   st->id_remap = text_id_remap;
   st->foreach_id = text_foreach_id;
   st->blend_read_data = text_space_blend_read_data;
@@ -524,8 +524,6 @@ void ED_spacetype_text()
   art = MEM_new_zeroed<ARegionType>("spacetype text region");
   art->regionid = RGN_TYPE_WINDOW;
   art->init = text_main_region_init;
-  art->draw = text_main_region_draw;
-  art->cursor = text_cursor;
   art->event_cursor = true;
 #ifdef WITH_INPUT_IME
   art->cursor_ime = text_main_region_cursor_ime;
@@ -542,7 +540,6 @@ void ED_spacetype_text()
 
   art->init = text_properties_region_init;
   art->snap_size = ED_region_generic_panel_region_snap_size;
-  art->draw = text_properties_region_draw;
   BLI_addhead(&st->regiontypes, art);
 
   /* Regions: header. */
@@ -552,7 +549,6 @@ void ED_spacetype_text()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_HEADER;
 
   art->init = text_header_region_init;
-  art->draw = text_header_region_draw;
   BLI_addhead(&st->regiontypes, art);
 
   /* Regions: footer. */
@@ -561,7 +557,6 @@ void ED_spacetype_text()
   art->prefsizey = HEADERY;
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FOOTER;
   art->init = text_header_region_init;
-  art->draw = text_header_region_draw;
   BLI_addhead(&st->regiontypes, art);
 
   BKE_spacetype_register(std::move(st));

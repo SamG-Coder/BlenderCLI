@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2008 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -1050,7 +1051,6 @@ void ED_spacetype_file()
   st->listener = file_listener;
   st->operatortypes = file_operatortypes;
   st->keymap = file_keymap;
-  st->dropboxes = file_dropboxes;
   st->space_subtype_item_extend = file_space_subtype_item_extend;
   st->space_subtype_get = file_space_subtype_get;
   st->space_subtype_set = file_space_subtype_set;
@@ -1067,7 +1067,6 @@ void ED_spacetype_file()
   art = MEM_new_zeroed<ARegionType>("spacetype file region");
   art->regionid = RGN_TYPE_WINDOW;
   art->init = file_main_region_init;
-  art->draw = file_main_region_draw;
   art->listener = file_main_region_listener;
   art->message_subscribe = file_main_region_message_subscribe;
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D;
@@ -1079,7 +1078,6 @@ void ED_spacetype_file()
   art->prefsizey = HEADERY;
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_HEADER;
   art->init = file_header_region_init;
-  art->draw = file_header_region_draw;
   // art->listener = file_header_region_listener;
   BLI_addhead(&st->regiontypes, art);
 
@@ -1091,7 +1089,6 @@ void ED_spacetype_file()
   art->poll = file_region_poll;
   art->listener = file_region_listener;
   art->init = file_region_init;
-  art->draw = file_region_draw;
   BLI_addhead(&st->regiontypes, art);
 
   /* regions: execution */
@@ -1101,7 +1098,6 @@ void ED_spacetype_file()
   art->poll = file_execution_region_poll;
   art->listener = file_region_listener;
   art->init = file_execution_region_init;
-  art->draw = file_execution_region_draw;
   BLI_addhead(&st->regiontypes, art);
   file_execute_region_panels_register(art);
 
@@ -1113,7 +1109,6 @@ void ED_spacetype_file()
   art->keymapflag = ED_KEYMAP_UI;
   art->listener = file_tools_region_listener;
   art->init = file_tools_region_init;
-  art->draw = file_tools_region_draw;
   BLI_addhead(&st->regiontypes, art);
   file_tools_region_panels_register(art);
 
@@ -1126,7 +1121,6 @@ void ED_spacetype_file()
   art->poll = file_tool_props_region_poll;
   art->listener = file_tool_props_region_listener;
   art->init = file_tools_region_init;
-  art->draw = file_tools_region_draw;
   BLI_addhead(&st->regiontypes, art);
   file_tool_props_region_panels_register(art);
   file_external_operations_menu_register();

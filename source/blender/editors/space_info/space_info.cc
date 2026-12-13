@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2008 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -274,7 +275,6 @@ void ED_spacetype_info()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FRAMES;
 
   art->init = info_main_region_init;
-  art->draw = info_main_region_draw;
   art->listener = info_main_region_listener;
 
   BLI_addhead(&st->regiontypes, art);
@@ -288,7 +288,6 @@ void ED_spacetype_info()
   art->listener = info_header_listener;
   art->message_subscribe = info_header_region_message_subscribe;
   art->init = info_header_region_init;
-  art->draw = info_header_region_draw;
 
   BLI_addhead(&st->regiontypes, art);
 

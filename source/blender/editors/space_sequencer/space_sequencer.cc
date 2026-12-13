@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2008 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -1258,7 +1259,6 @@ void ED_spacetype_sequencer()
   st->keymap = sequencer_keymap;
   st->context = sequencer_context;
   st->gizmos = sequencer_gizmos;
-  st->dropboxes = sequencer_dropboxes;
   st->refresh = sequencer_refresh;
   st->listener = sequencer_listener;
   st->deactivate = sequencer_deactivate;
@@ -1274,15 +1274,11 @@ void ED_spacetype_sequencer()
   art->regionid = RGN_TYPE_WINDOW;
   art->poll = sequencer_main_region_poll;
   art->init = sequencer_main_region_init;
-  art->draw = sequencer_main_region_draw;
-  art->draw_overlay = sequencer_main_region_draw_overlay;
-  art->layout = sequencer_main_region_layout;
   art->on_view2d_changed = sequencer_main_region_view2d_changed;
   art->listener = sequencer_main_region_listener;
   art->message_subscribe = sequencer_main_region_message_subscribe;
   art->keymapflag = ED_KEYMAP_TOOL | ED_KEYMAP_GIZMO | ED_KEYMAP_VIEW2D | ED_KEYMAP_FRAMES |
                     ED_KEYMAP_ANIMATION;
-  art->cursor = sequencer_main_cursor;
   art->event_cursor = true;
   art->clip_gizmo_events_by_ui = true;
   BLI_addhead(&st->regiontypes, art);
@@ -1292,9 +1288,7 @@ void ED_spacetype_sequencer()
   art->regionid = RGN_TYPE_PREVIEW;
   art->poll = sequencer_preview_region_poll;
   art->init = sequencer_preview_region_init;
-  art->layout = sequencer_preview_region_layout;
   art->on_view2d_changed = sequencer_preview_region_view2d_changed;
-  art->draw = sequencer_preview_region_draw;
 #ifdef WITH_INPUT_IME
   art->cursor_ime = sequencer_preview_region_cursor_ime;
 #endif
@@ -1312,7 +1306,6 @@ void ED_spacetype_sequencer()
   art->listener = sequencer_buttons_region_listener;
   art->init = sequencer_buttons_region_init;
   art->snap_size = ED_region_generic_panel_region_snap_size;
-  art->draw = sequencer_buttons_region_draw;
   BLI_addhead(&st->regiontypes, art);
 
   sequencer_buttons_register(art);
@@ -1325,7 +1318,6 @@ void ED_spacetype_sequencer()
   art->message_subscribe = ED_region_generic_tools_region_message_subscribe;
   art->snap_size = ED_region_generic_tools_region_snap_size;
   art->init = sequencer_tools_region_init;
-  art->draw = sequencer_tools_region_draw;
   art->listener = sequencer_main_region_listener;
   BLI_addhead(&st->regiontypes, art);
 
@@ -1336,7 +1328,6 @@ void ED_spacetype_sequencer()
   art->keymapflag = ED_KEYMAP_UI;
   art->poll = sequencer_channel_region_poll;
   art->init = sequencer_channel_region_init;
-  art->draw = sequencer_channel_region_draw;
   art->listener = sequencer_main_region_listener;
   BLI_addhead(&st->regiontypes, art);
 
@@ -1347,7 +1338,6 @@ void ED_spacetype_sequencer()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FRAMES | ED_KEYMAP_HEADER;
   art->listener = sequencer_main_region_listener;
   art->init = sequencer_header_region_init;
-  art->draw = sequencer_header_region_draw;
   art->message_subscribe = ED_area_do_mgs_subscribe_for_tool_header;
   BLI_addhead(&st->regiontypes, art);
 
@@ -1358,7 +1348,6 @@ void ED_spacetype_sequencer()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FRAMES | ED_KEYMAP_HEADER;
 
   art->init = sequencer_header_region_init;
-  art->draw = sequencer_header_region_draw;
   art->listener = sequencer_main_region_listener;
   BLI_addhead(&st->regiontypes, art);
 
@@ -1369,7 +1358,6 @@ void ED_spacetype_sequencer()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FOOTER | ED_KEYMAP_FRAMES;
 
   art->init = sequencer_header_region_init;
-  art->draw = sequencer_header_region_draw;
   art->listener = sequencer_footer_region_listener;
   art->poll = sequencer_footer_region_poll;
   BLI_addhead(&st->regiontypes, art);
@@ -1382,8 +1370,6 @@ void ED_spacetype_sequencer()
                     ED_KEYMAP_ANIMATION;
   art->init = sequencer_scrubbing_region_init;
   art->poll = sequencer_scrubbing_region_poll;
-  art->draw = sequencer_scrubbing_region_draw;
-  art->layout = sequencer_scrubbing_region_layout;
   art->listener = sequencer_scrubbing_region_listener;
   BLI_addhead(&st->regiontypes, art);
 

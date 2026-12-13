@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2017 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -354,8 +355,6 @@ void ED_spacetype_topbar()
   art = MEM_new_zeroed<ARegionType>("spacetype topbar main region");
   art->regionid = RGN_TYPE_WINDOW;
   art->init = topbar_main_region_init;
-  art->layout = ED_region_header_layout;
-  art->draw = ED_region_header_draw;
   art->listener = topbar_main_region_listener;
   art->prefsizex = UI_UNIT_X * 5; /* Mainly to avoid glitches */
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_HEADER;
@@ -371,8 +370,6 @@ void ED_spacetype_topbar()
   art->listener = topbar_header_listener;
   art->message_subscribe = topbar_header_region_message_subscribe;
   art->init = topbar_header_region_init;
-  art->layout = ED_region_header_layout;
-  art->draw = ED_region_header_draw;
 
   BLI_addhead(&st->regiontypes, art);
 

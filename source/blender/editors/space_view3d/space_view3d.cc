@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2008 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -1694,7 +1695,6 @@ void ED_spacetype_view3d()
   st->duplicate = view3d_duplicate;
   st->operatortypes = view3d_operatortypes;
   st->keymap = view3d_keymap;
-  st->dropboxes = view3d_dropboxes;
   st->gizmos = view3d_widgets;
   st->context = view3d_context;
   st->id_remap = view3d_id_remap;
@@ -1707,7 +1707,6 @@ void ED_spacetype_view3d()
   art = MEM_new_zeroed<ARegionType>("spacetype view3d main region");
   art->regionid = RGN_TYPE_WINDOW;
   art->keymapflag = ED_KEYMAP_GIZMO | ED_KEYMAP_TOOL | ED_KEYMAP_GPENCIL;
-  art->draw = view3d_main_region_draw;
   art->init = view3d_main_region_init;
   art->exit = view3d_main_region_exit;
   art->free = view3d_main_region_free;
@@ -1717,7 +1716,6 @@ void ED_spacetype_view3d()
 #endif
   art->listener = view3d_main_region_listener;
   art->message_subscribe = view3d_main_region_message_subscribe;
-  art->cursor = view3d_main_region_cursor;
   art->lock = REGION_DRAW_LOCK_ALL;
   BLI_addhead(&st->regiontypes, art);
 
@@ -1731,8 +1729,6 @@ void ED_spacetype_view3d()
   art->message_subscribe = ED_area_do_mgs_subscribe_for_tool_ui;
   art->init = view3d_buttons_region_init;
   art->snap_size = ED_region_generic_panel_region_snap_size;
-  art->layout = view3d_buttons_region_layout;
-  art->draw = ED_region_panels_draw;
   BLI_addhead(&st->regiontypes, art);
 
   view3d_buttons_register(art);
@@ -1747,7 +1743,6 @@ void ED_spacetype_view3d()
   art->message_subscribe = ED_region_generic_tools_region_message_subscribe;
   art->snap_size = ED_region_generic_tools_region_snap_size;
   art->init = view3d_tools_region_init;
-  art->draw = view3d_tools_region_draw;
   BLI_addhead(&st->regiontypes, art);
 
   /* regions: tool header */
@@ -1758,7 +1753,6 @@ void ED_spacetype_view3d()
   art->listener = view3d_header_region_listener;
   art->message_subscribe = ED_area_do_mgs_subscribe_for_tool_header;
   art->init = view3d_header_region_init;
-  art->draw = view3d_tools_header_region_draw;
   BLI_addhead(&st->regiontypes, art);
 
   /* regions: header */
@@ -1769,7 +1763,6 @@ void ED_spacetype_view3d()
   art->listener = view3d_header_region_listener;
   art->message_subscribe = view3d_header_region_message_subscribe;
   art->init = view3d_header_region_init;
-  art->draw = view3d_header_region_draw;
   BLI_addhead(&st->regiontypes, art);
 
   /* regions: asset shelf */
@@ -1786,8 +1779,6 @@ void ED_spacetype_view3d()
   art->on_user_resize = asset::shelf::region_on_user_resize;
   art->context = asset::shelf::context;
   art->init = view3d_asset_shelf_region_init;
-  art->layout = asset::shelf::region_layout;
-  art->draw = asset::shelf::region_draw;
   BLI_addhead(&st->regiontypes, art);
 
   /* regions: asset shelf header */
@@ -1796,7 +1787,6 @@ void ED_spacetype_view3d()
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_ASSET_SHELF | ED_KEYMAP_VIEW2D | ED_KEYMAP_FOOTER;
   art->init = asset::shelf::header_region_init;
   art->poll = asset::shelf::regions_poll;
-  art->draw = asset::shelf::header_region;
   art->listener = asset::shelf::header_region_listen;
   art->context = asset::shelf::context;
   BLI_addhead(&st->regiontypes, art);

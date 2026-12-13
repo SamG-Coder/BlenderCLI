@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2021 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -645,22 +646,32 @@ void ShaderCreateInfo::validate_vertex_attributes(const ShaderCreateInfo *other_
 
 using namespace blender::gpu::shader;
 
+/* Share allocation and dictionary insertion across all generated declarations.
+ * MSVC disables optimization on the large registration functions below. */
+static StageInterfaceInfo &register_interface(const char *name, const char *instance = "")
+{
+  auto *info = new StageInterfaceInfo(name, instance);
+  g_interfaces->add_new(name, info);
+  return *info;
+}
+
+static ShaderCreateInfo &register_create_info(const char *name)
+{
+  auto *info = new ShaderCreateInfo(name);
+  g_create_infos->add_new(name, info);
+  return *info;
+}
+
 #define GPU_SHADER_NAMED_INTERFACE_INFO(_interface, _inst_name) \
-  StageInterfaceInfo *ptr_##_interface = new StageInterfaceInfo(#_interface, #_inst_name); \
-  StageInterfaceInfo &_interface = *ptr_##_interface; \
-  g_interfaces->add_new(#_interface, ptr_##_interface); \
+  StageInterfaceInfo &_interface = register_interface(#_interface, #_inst_name); \
   _interface
 
 #define GPU_SHADER_INTERFACE_INFO(_interface) \
-  StageInterfaceInfo *ptr_##_interface = new StageInterfaceInfo(#_interface); \
-  StageInterfaceInfo &_interface = *ptr_##_interface; \
-  g_interfaces->add_new(#_interface, ptr_##_interface); \
+  StageInterfaceInfo &_interface = register_interface(#_interface); \
   _interface
 
 #define GPU_SHADER_CREATE_INFO(_info) \
-  ShaderCreateInfo *ptr_##_info = new ShaderCreateInfo(#_info); \
-  ShaderCreateInfo &_info = *ptr_##_info; \
-  g_create_infos->add_new(#_info, ptr_##_info); \
+  ShaderCreateInfo &_info = register_create_info(#_info); \
   _info
 
 #define GPU_SHADER_NAMED_INTERFACE_END(_inst_name) ;

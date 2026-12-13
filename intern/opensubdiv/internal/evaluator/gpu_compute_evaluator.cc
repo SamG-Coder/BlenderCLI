@@ -1,3 +1,4 @@
+// Modified for BlenderCLI, 2026-12-13. See DISTRIBUTION.md.
 /* SPDX-FileCopyrightText: 2025 Blender Foundation
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
@@ -29,9 +30,6 @@ using OpenSubdiv::Far::StencilTable;
 using OpenSubdiv::Osd::BufferDescriptor;
 using OpenSubdiv::Osd::PatchArray;
 using OpenSubdiv::Osd::PatchArrayVector;
-
-extern "C" char datatoc_osd_eval_patches_comp_glsl[];
-extern "C" char datatoc_osd_eval_stencils_comp_glsl[];
 
 #define SHADER_SRC_VERTEX_BUFFER_BUF_SLOT 0
 #define SHADER_DST_VERTEX_BUFFER_BUF_SLOT 1

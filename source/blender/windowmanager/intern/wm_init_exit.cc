@@ -206,7 +206,7 @@ void WM_init(bContext *C, int argc, const char **argv, const bool use_empty_data
 
   ED_spacetypes_init();
 
-  ED_node_init_butfuncs();
+  ED_node_init_properties();
 
   BLF_init();
 
