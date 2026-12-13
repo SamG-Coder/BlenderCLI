@@ -31,7 +31,7 @@ static const char *GetApplicationSupportDir(const char *versionstr,
     snprintf(tempPath,
              len_tempPath,
              "%s/Blender/%s",
-             [basePath cStringUsingEncoding:NSASCIIStringEncoding],
+             [basePath fileSystemRepresentation],
              versionstr);
   }
   return tempPath;
@@ -91,7 +91,7 @@ std::optional<std::string> GHOST_SystemPathsCocoa::getUserSpecialDir(
     }
     NSString *basePath = [paths objectAtIndex:0];
 
-    const char *basePath_cstr = [basePath cStringUsingEncoding:NSASCIIStringEncoding];
+    const char *basePath_cstr = [basePath fileSystemRepresentation];
     int basePath_len = strlen(basePath_cstr);
 
     basePath_len = MIN(basePath_len, sizeof(tempPath) - 1);
@@ -115,7 +115,7 @@ const char *GHOST_SystemPathsCocoa::getBinaryDir() const
       return nullptr;
     }
 
-    const char *basePath_cstr = [basePath cStringUsingEncoding:NSASCIIStringEncoding];
+    const char *basePath_cstr = [basePath fileSystemRepresentation];
     int basePath_len = strlen(basePath_cstr);
 
     basePath_len = MIN(basePath_len, sizeof(tempPath) - 1);

@@ -31,6 +31,10 @@
 
 #include "CLG_log.h"
 
+#ifdef __APPLE__
+#  include <mach-o/dyld.h>
+#endif
+
 #ifdef WIN32
 #  include "utf_winfunc.hh"
 #  include "utfconv.hh"
@@ -904,6 +908,22 @@ static void where_am_i(MutableCStr program_filepath, const char *program_name)
     }
 
     MEM_delete(fullname_16);
+  }
+#  endif
+
+#  ifdef __APPLE__
+  /* A CLI symlink on PATH can live outside the bundle. Locate Resources relative to
+   * the executable loaded by dyld, regardless of the spelling of argv[0]. */
+  {
+    char executable[FILE_MAX];
+    uint32_t size = sizeof(executable);
+    if (_NSGetExecutablePath(executable, &size) == 0) {
+      if (char *path = realpath(executable, nullptr)) {
+        STRNCPY(program_filepath, path);
+        free(path);
+        return;
+      }
+    }
   }
 #  endif
 
