@@ -51,7 +51,10 @@ From a build containing the [shape tools](cli/SHAPES.md), run `shape help` for g
 .\blender.exe human head '{"seed":17}' shape audit '{"name":"Head","intersections":true}' save out/head.blend
 .\blender.exe examples/shape_study.py out/studio 17
 .\blender.exe examples/shape_solve.py out/fit
+.\blender.exe examples/assembly.py out/assembly
 ```
+
+See [Character 01](examples/character-01/README.md) for a full figure built from Python, including hair, clothing, hands and boots. The Windows package includes the generator and geometry checks. The editable scene, reference and six Cycles renders are a [separate download](https://github.com/SamG-Coder/BlenderCLI/releases/download/v0.3.0/BlenderCLI-v0.3.0-character-01.zip).
 
 ## What to expect
 
@@ -65,7 +68,7 @@ Use this with an extracted Windows build to edit the command layer or run the te
 
 ```powershell
 git clone --depth 1 --single-branch --filter=blob:none --sparse https://github.com/SamG-Coder/BlenderCLI.git commands
-git -C commands sparse-checkout set --no-cone '/AGENTS.md' '/cli/' '/scripts/modules/_bl_cli.py' '/scripts/modules/bl_shape/' '/checks/test_*.py' '/checks/shape_sweep.py' '/examples/shape_study.py' '/examples/shape_solve.py' '/examples/panel.py' '/examples/car.py' '/examples/scene.jsonl' '/README.md' '/LICENSE' '/DISTRIBUTION.md' '/.gitattributes' '/.lfsconfig'
+git -C commands sparse-checkout set --no-cone '/AGENTS.md' '/cli/' '/scripts/modules/_bl_cli.py' '/scripts/modules/bl_shape/' '/checks/test_*.py' '/checks/shape_sweep.py' '/examples/shape_study.py' '/examples/shape_solve.py' '/examples/assembly.py' '/examples/character-01/' '/examples/panel.py' '/examples/car.py' '/examples/scene.jsonl' '/README.md' '/LICENSE' '/DISTRIBUTION.md' '/.gitattributes' '/.lfsconfig'
 $env:BLENDERCLI_EXE = (Resolve-Path .\blender.exe).Path
 python -m unittest discover -s commands/checks -p "test*.py"
 ```
