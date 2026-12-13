@@ -2,6 +2,24 @@
 
 The `human` and `shape` commands run in Blender's embedded Python with its bundled NumPy. The construction tools work from coordinates. No downloaded model, external runtime or editor session is required. For inverse fitting you can supply calibrated image masks or landmarks. Use PowerShell 7 in the installed folder or point `$b` at the installed executable.
 
+For multi-part models see [evaluated bounds, silhouettes and contact checks](ASSEMBLIES.md#check-the-evaluated-assembly) and [surface-bound curves and folds](ASSEMBLIES.md#curves-and-local-folds).
+
+## Before subdivision
+
+High-sided polygons and vertices with many incident edges can make the first Catmull-Clark evaluation expensive. Check the base geometry before `inspect`, `validate`, bounds or a first preview. The check reads the stored mesh without evaluating its modifier stack.
+
+~~~powershell
+& $b open out/input.blend shape preflight '{}'
+& $b open out/input.blend shape recap '{"source":"Housing","replace":true}' shape preflight '{}' validate save out/housing-fitted.blend
+~~~
+
+`open` and `save` include `subdivision_warnings` when active Catmull-Clark modifiers have risky base meshes. `shape preflight` also accepts `objects` to inspect specific meshes before attaching a modifier. The default `threshold` of 64 applies to face size and vertex valence. Reports include example indices and a per-modifier quad estimate from the base corner count and highest enabled level. Estimates above `quad_budget` (default 2,000,000) trigger a warning even on regular grids. Other modifiers, render settings and adaptive subdivision can change the cost.
+
+- New lofts default to `cap="auto"`. Convex sections with exponent greater than one and an even count of at least 64 segments receive quad grids. Other sections keep ordinary end polygons. Use `cap=true` to reproduce the earlier indexing, `false` to leave an opening, or `"quads"` for explicit quad fill.
+- For Python ring generators call `xyz, faces = bl_shape.quad_caps(xyz, faces)` on a quad shell with convex, even end polygons before assigning attributes. New vertices follow the original vertices.
+- For an existing mesh, `shape recap` takes a `source` and an unused output `name` for a copy. The original remains active and can still incur evaluation cost. To swap in validated geometry on a working scene, omit `name` and specify `replace=true`. Save to a new file. Use `faces=[42,43]` to restrict the operation to specific base polygons or set `threshold` to select by side count.
+- Repair requires simple, strictly convex, approximately planar even polygons. The fill interpolates point and corner data, and retains the modifier stack. It changes topology and can move the subdivided surface. Inspect seams, shading and any index-dependent data. Repair before binding, recording tapes, adding shape keys, custom normals or multiresolution. A high-valence triangle fan needs different edge flow.
+
 ## Make a head
 
 ```powershell
@@ -38,7 +56,10 @@ The [surface editing guide](SURFACES.md) covers curvature and reflection optimis
 
 | Action | Inputs and result |
 |---|---|
-| `loft` | Increasing cross sections `[z, x_radius, y_min, y_max]` with optional fifth column `x_center` on every row. Shape-preserving cubic interpolation controls the centre and positive radii. `segments` controls angular resolution and `steps` controls subdivisions per interval. `exponent` 2 gives ellipses, larger values give flatter sides. `cap` accepts true, false or `"quads"` for convex sections with even segment counts. |
+| `loft` | Increasing cross sections `[z, x_radius, y_min, y_max]` with optional fifth column `x_center` on every row. Shape-preserving cubic interpolation controls the centre and positive radii. `segments` controls angular resolution and `steps` controls subdivisions per interval. `exponent` 2 gives ellipses, larger values give flatter sides. See [cap options](#before-subdivision). |
+| `preflight`, `recap` | Inspect subdivision risks and rebuild selected end polygons before evaluation. |
+| `relax`, `folds` | Smooth with curvature protection or generate normal displacement from guides and measured compression. |
+| `trace`, `paint` | Attach editable curves or write colour marks directly to surface vertices. |
 | `patch` | Four rails named `bottom`, `top`, `left`, `right`. Specify 3D points left to right along rows and bottom to top along columns. Corners must match. Chord lengths parameterize each rail. A Coons patch combines the four sampled boundaries. `u` and `v` set face counts. |
 | `blend` | Join paired 3D rails `start` and `end`. Optional `before` and `after` guides set the transverse tangent directions. Each row has the same number of points. `steps`, `tension` and `closed` control the Hermite strip. The strip is its own mesh. Use G2 and second guides for curvature, then weld the matching boundaries. |
 | `optimize` | Constrain a height edit, preserve groups and boundaries, minimise curvature variation and reflection distortion and verify the result. |
@@ -56,7 +77,7 @@ The [surface editing guide](SURFACES.md) covers curvature and reflection optimis
 | `audit` | Count components, wire edges, open boundaries, inconsistent winding, overfull edges, degenerate triangles, face sizes and edge-length percentiles. Signed volume is available for closed, consistently oriented faces. Set `intersections` to true to check nonadjacent triangles with a bounding volume hierarchy. |
 | `gap` | Report distances from source vertices to the target surface and intersecting triangle pairs. Reverse the arguments to sample the other direction. This is a sampled diagnostic. It does not compute a guaranteed minimum clearance or certify that neither solid encloses the other. |
 
-See [editing assemblies](ASSEMBLIES.md) for shape keys, armatures, contact checks, the six assembly commands and a working Python example.
+See [editing assemblies](ASSEMBLIES.md) for shape keys, armatures, contact checks, bound details and a working Python example.
 
 ### Inspect reflected surfaces
 

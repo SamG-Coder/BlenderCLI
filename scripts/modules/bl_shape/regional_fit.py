@@ -29,12 +29,7 @@ def patch(
     weight=1.0,
 ):
     neutral = state.before
-    weights = np.ones(len(neutral))
-    if group is not None:
-        index = state.obj.vertex_groups[group].index
-        weights = np.array(
-            [sum(g.weight for g in v.groups if g.group == index) for v in state.obj.data.vertices]
-        )
+    weights = state.group_weights(group)
     ids = np.flatnonzero(weights > 0)
     if not len(ids):
         raise ValueError("Empty region")
@@ -89,6 +84,7 @@ def morph(
     iterations=20,
     tolerance=None,
     strict=True,
+    thickness=(),
     **edit,
 ):
     """Fit vertex targets and actual length measurements in a shared regional basis."""
@@ -136,12 +132,16 @@ def morph(
         steps = 0
     state.xyz = model.evaluate(controls)
     state.stage()
+    for index, _, _ in anchors:
+        state.fixed[index] = True
+    layers = batch.layers(thickness)
     lengths = stored_lengths(state, tapes)
     error = max([0.0, *abs(lengths - goal), *(np.linalg.norm(state.xyz[i] - p) for i, p, _ in anchors)])
     if tolerance is not None and error > tolerance:
         raise ValueError(f"Regional fit residual {error:g} exceeds {tolerance:g}")
     z = np.r_[1.0, controls]
-    return batch.commit(strict, **edit) | {
+    return batch.commit(strict or bool(layers), **edit) | {
+        "thickness": layers,
         "coefficients": [controls[block].tolist() for block in model.blocks],
         "iterations": steps,
         "max_error": float(error),

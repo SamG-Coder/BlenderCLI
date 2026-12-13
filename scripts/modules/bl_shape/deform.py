@@ -6,9 +6,9 @@ from dataclasses import dataclass, field
 import bpy
 import numpy as np
 
-from .audit import coordinates, tree
+from .audit import coordinates
 from .geometry import LandmarkField
-from .surface import unchanged_triangles, validate_mesh
+from .surface import validate_mesh
 from .transport import mesh_writes, publish, rest_write
 
 
@@ -22,6 +22,14 @@ class MeshState:
     tris: np.ndarray
     fixed: np.ndarray
     local: np.ndarray | None = field(default=None, init=False)
+
+    def group_weights(self, group):
+        if group is None:
+            return np.ones(len(self.before))
+        index = self.obj.vertex_groups[group].index
+        return np.array([
+            sum(g.weight for g in v.groups if g.group == index) for v in self.obj.data.vertices
+        ], dtype=float)
 
     def stage(self):
         """Quantize like Blender before measuring the final wall or image error."""
@@ -78,6 +86,7 @@ class Batch(dict):
         super().__init__((name, snapshot(name, allow_keys=allow_keys)) for name in objects)
         self.field = None
         self.readonly = {}
+        self.layer_bases = set()
 
     def reference(self, name):
         if name in self:
@@ -110,6 +119,7 @@ class Batch(dict):
         # Order chains from inside to outside. A later projection must never
         # invalidate the base of an earlier one.
         pending = list(rules)
+        self.layer_bases.update(rule["base"] for rule in rules if rule.get("base"))
         keys = [rule.get("shell") or rule.get("surface") for rule in pending]
         if len(keys) != len(set(keys)):
             raise ValueError("Only one rule per moving surface")
@@ -137,15 +147,22 @@ class Batch(dict):
         """Preflight every write before publishing topology-preserving edits as one unit."""
         if any(type(v) is not bool for v in (strict, preview, allow_existing_contacts)):
             raise ValueError("Validation and preview switches must be boolean")
+        if isinstance(followers, str) and followers == "auto":
+            from .bindings import dependents
+
+            followers = dependents(self)
         for names in (armatures, followers):
             if not isinstance(names, (list, tuple)) or len(set(names)) != len(names):
                 raise ValueError("Supply distinct object names")
         if armatures and self.field is None:
             raise ValueError("Armatures require a continuous deformation field")
+        paths = {}
         if followers:
             from .bindings import propagate
 
-            propagate(self, followers)
+            if self.layer_bases.intersection(followers):
+                raise ValueError("A reference layer cannot follow an edit after its clearance was solved")
+            paths = propagate(self, followers)
         if not isinstance(check_pairs, (list, tuple)):
             raise TypeError("check_pairs must be a list of mesh pairs")
         planned = []
@@ -177,21 +194,16 @@ class Batch(dict):
             normals += normal_count
             peak = max(peak, float(np.linalg.norm(state.xyz - state.before, axis=1).max()))
             total += len(state.local)
-        cache = {}
-        for pair in check_pairs:
-            if not isinstance(pair, (list, tuple)) or len(pair) != 2 or pair[0] == pair[1]:
-                raise ValueError("Each contact check needs two distinct meshes")
-            for name in pair:
-                if name not in cache:
-                    state = self.reference(name)
-                    tri = triangles.get(name, state.tris)
-                    fixed = unchanged_triangles(state.before, state.tris, state.xyz, tri)
-                    cache[name] = tree(state.xyz, tri), fixed
-            (a, fixed_a), (b, fixed_b) = (cache[name] for name in pair)
-            for i, j in a.overlap(b):
-                if not (allow_existing_contacts and fixed_a[i] and fixed_b[j]):
-                    raise ValueError(f"Meshes {pair[0]} and {pair[1]} intersect at triangles {i} and {j}")
-                existing += 1
+        for state in paths.values():
+            planned.extend(state.writes())
+            peak = max(peak, float(np.linalg.norm(state.xyz - state.before, axis=1).max()))
+            total += len(state.xyz)
+        contacts = []
+        if check_pairs:
+            from .contacts import validate_pairs
+
+            contacts, tolerated = validate_pairs(self, paths, triangles, check_pairs, allow_existing_contacts)
+            existing += tolerated
         joints = 0
         for name in armatures:
             item = rest_write(name, self.field)
@@ -200,10 +212,11 @@ class Batch(dict):
         if not preview:
             publish(planned)
         return {
-            "objects": list(self),
+            "objects": list(self) + list(paths),
             "vertices": total,
             "max_move": peak,
             "existing_contacts": existing,
+            **({"contacts": contacts} if contacts else {}),
             "key_blocks": keys,
             "custom_normals": normals,
             "bones": joints,
@@ -237,9 +250,9 @@ def fit(
     }
 
 
-def thickness(objects, rules):
-    batch = Batch(objects)
+def thickness(objects, rules, **edit):
+    batch = Batch(objects, allow_keys=True)
     layers = batch.layers(rules)
     if not layers:
         raise ValueError("No thickness constraints")
-    return batch.commit(True) | {"thickness": layers}
+    return batch.commit(True, **edit) | {"thickness": layers}

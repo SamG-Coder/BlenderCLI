@@ -55,6 +55,31 @@ def report(distance):
     }
 
 
+def clearance_samples(moving, base, minimum):
+    """Retain the closest violating point per moving triangle as a barycentric constraint."""
+    from .contacts import violations
+    from .metrics import dot
+
+    closest = {}
+    for near in violations(moving, base, minimum):
+        i = near["triangles"][0]
+        if i not in closest or near["distance"] < closest[i]["distance"]:
+            closest[i] = near
+    if not closest:
+        return None
+    ids = moving.tris[list(closest)]
+    points = np.array([item["points"][0] for item in closest.values()])
+    a, b, c = moving.xyz[ids].transpose(1, 0, 2)
+    normal = np.cross(b - a, c - a)
+    den = dot(normal, normal)
+    if np.any(den == 0):
+        raise ValueError("Degenerate moving layer triangle")
+    v = dot(normal, np.cross(points - a, c - a)) / den
+    w = dot(normal, np.cross(b - a, points - a)) / den
+    weights = np.clip(np.column_stack([1 - v - w, v, w]), 0, 1)
+    return ids, weights / weights.sum(axis=1, keepdims=True)
+
+
 def shell(source, thickness, name="Shell", *, tolerance=None):
     thickness = number(thickness, "thickness")
     tol = number(tolerance, "tolerance") if tolerance is not None else max(1.0e-7, thickness * 0.02)
@@ -113,6 +138,8 @@ def constrain(
         fixed = batch.reference(base)
         moving = batch[surface]
         ref, wall = fixed.tris, moving.tris
+    if not len(ref) or not len(wall):
+        raise ValueError("Both layers require faces")
     if preserve and (minimum is not None or maximum is not None):
         raise ValueError("Specify preserve or a thickness interval")
     if not preserve and minimum is None and maximum is None:
@@ -132,7 +159,11 @@ def constrain(
         hi = number(maximum, "maximum") if maximum is not None else np.inf
         if lo > hi:
             raise ValueError("Thickness interval is reversed")
-    index = tree(fixed.xyz, ref)
+    from .contacts import Surface
+
+    base_surface = Surface(fixed.xyz, ref)
+    index = base_surface.index
+    original_samples = len(ids)
     for step in range(iterations + 1):
         d, gradient = nearest(index, sample(moving.xyz), side)
         if step == 0:
@@ -140,10 +171,21 @@ def constrain(
         error = np.clip(d, lo, hi) - d
         maximum_error = float(np.max(abs(error)))
         if maximum_error <= tol:
-            if np.min(d) <= 0 or tree(moving.xyz, wall).overlap(index):
+            candidate = Surface(moving.xyz, wall)
+            if np.min(d) <= 0 or candidate.index.overlap(index):
                 raise ValueError("Layer crosses or touches its reference surface")
+            extra = None
+            if minimum is not None and lo > tol:
+                extra = clearance_samples(candidate, base_surface, lo - tol)
+            if extra is not None:
+                if step == iterations:
+                    raise ValueError("Layer clearance still fails between samples. Refine the surfaces")
+                ids = np.vstack([ids, extra[0]])
+                weights = np.vstack([weights, extra[1]])
+                continue
             return {
                 "surface": moving.obj.name,
+                "clearance_samples_added": len(ids) - original_samples,
                 "before": initial,
                 "after": report(d),
                 "max_error": maximum_error,

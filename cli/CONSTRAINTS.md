@@ -27,7 +27,7 @@ Topology commands work on **evaluated** meshes. They bake world transforms and m
 
 Deformation commands work on editable, single-user **base** meshes in Object Mode. Stage related objects together. A failed constraint or validation leaves staged positions unpublished. `solve` and `match` check for degenerate triangles and non-adjacent triangle intersections by default. Set `strict` to true for the same checks in `fit`. Thickness rules always enable them. Declare `check_pairs` for additional cross-object checks. Use `shape gap` to inspect the evaluated result after modifiers.
 
-The [assembly guide](ASSEMBLIES.md) covers key and normal transport, optional rest joints, measured lengths, regional examples and persistent bindings. Standalone `shape thickness` still requires meshes without shape keys. Use the `thickness` option on `fit`, `solve` or `match` when deforming keyed meshes.
+The [assembly guide](ASSEMBLIES.md) covers key and normal transport, optional rest joints, measured lengths, regional examples and persistent bindings. Standalone `shape thickness` also supports key transport, preview, followers and contact rules.
 
 ## Assemble a surface
 
@@ -60,11 +60,13 @@ In G2 mode a circle through each set of three guide points estimates a unit tang
 & $b add plane Panel '{"shape":{"x_segments":10,"y_segments":10}}' shape shell '{"source":"Panel","thickness":0.1}' shape fit '{"objects":["Shell"],"source":[[0,0,0.1]],"target":[[0,0,-0.03]],"radius":1.2,"thickness":[{"shell":"Shell","minimum":0.095,"maximum":0.12}]}' shape audit '{"name":"Shell","intersections":true}'
 ```
 
-`shell` offsets toward the interior and tags its two sides in the integer point attribute `bl_shape_side`. The default offset tolerance is 2% with a floor of 1e-7. Sharp or concave inputs can fail. The wall check measures the signed nearest distance to the base at every moving vertex and triangle centroid. It uses local projections on free vertices and rejects crossing triangles. It is sampled clearance, with no continuous lower-bound guarantee between samples.
+`shell` offsets toward the interior and tags its two sides in the integer point attribute `bl_shape_side`. The default offset tolerance is 2% with a floor of 1e-7. Sharp or concave inputs can fail. The wall check measures signed distance at every moving vertex and triangle centroid. It uses local projections on free vertices and rejects crossing triangles.
+
+When a rule specifies a `minimum` above tolerance, the solver also checks distances between triangle features. It adds barycentric samples at close edge or face interiors and repeats projection until the checks pass or the iteration budget runs out. The report counts these as `clearance_samples_added`. Maximum and preserved distances remain sampled. Check the evaluated result again after modifiers, key changes or posing.
 
 For separate layers pass a rule such as `{"base":"Skin","surface":"Shirt","minimum":0.003,"maximum":0.015,"side":1}`. A positive side follows base normals. Use -1 for the opposite side. Replace the bounds with `"preserve":true` for the initial distance of each sample. The default projection tolerance is 1e-5 with 40 iterations. Each moving layer has one rule. Chains run from inside to outside and cycles fail. A base outside `objects` stays fixed.
 
-- During `fit`, `solve` or `match`, provide the list as `thickness`.
+- During `fit`, `solve`, `match`, `resize`, `morph`, `relax` or `folds`, provide the list as `thickness`. The final result must still satisfy the edit's limits.
 - To correct a layer by itself, use `shape thickness '{"objects":["Shirt"],"rules":[{"base":"Skin","surface":"Shirt","minimum":0.003}]}'`.
 
 ## Constrain anatomy or mechanical dimensions
@@ -100,6 +102,17 @@ Each entry in `constraints` has a `kind`, ordered `points` names and optional po
 The solver minimizes local measurement residuals with damped Gauss–Newton steps after eliminating pins. Angle, ratio and image residuals are scaled into length units. `max_error` is the largest weighted residual component, with default `tolerance` 1e-5 and 60 iterations. A requested tolerance may be impossible. The 512-landmark limit is for the small dense system, independent of the mesh vertex count.
 
 To link related measurements automatically, supply `prior={"samples":[example_a,example_b,...],"noise":0.03}` in Python. Each example is a dictionary of all the same named positions in the same pose, coordinate frame and units. The solver estimates regularized covariance C. For a fixed displacement on observed coordinates o it initializes free coordinates f by solving Δx_f = C_fo C_oo⁻¹ Δx_o. The conditional covariance also scales subsequent free updates. The prior supports 2–2048 examples and up to 128 landmarks. Results depend on those examples and the chosen constraints. No population model or anatomy dataset ships with the command.
+
+## Fit one view at known depth
+
+Use `shape solve` with `lock_depth=true` and one calibrated view when the starting mesh supplies reliable depth. Each observed landmark stays on its initial constant-depth plane within solver tolerance. The field moves neighbouring vertices smoothly. Unseen regions still depend on the starting geometry.
+
+~~~powershell
+$view = '{"objects":["Sheet"],"landmarks":{"centre":{"object":"Sheet","vertex":60}},"radius":0.8,"lock_depth":true,"views":[{"matrix":[[0.5,0,0,0.5],[0,-0.5,0,0.5],[0,0,0,1]],"size":[800,400],"pixels":{"centre":[420,200]}}],"preview":true}'
+& $b add plane Sheet '{"shape":{"x_segments":10,"y_segments":10}}' shape solve $view
+~~~
+
+Use `pixels` with `size=[width,height]` and a top-left origin, or `points` with normalized coordinates. With `size`, the solver derives the camera aspect and returns `max_image_error_px` at the solved landmarks. The solver tolerance remains in scene units. Check the rendered view separately. Leave `lock_depth` off for multi-view reconstruction.
 
 ## Fit multiple images
 

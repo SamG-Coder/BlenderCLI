@@ -57,12 +57,17 @@ def quads(rows, wrap=False):
     return np.stack([a[:-1, :-1], a[:-1, 1:], a[1:, 1:], a[1:, :-1]], axis=-1).reshape(-1, 4)
 
 
-def loft(sections, segments=64, steps=6, exponent=2.0, cap=True, *, error=None):
+CAP_THRESHOLD = 64
+
+
+def loft(sections, segments=64, steps=6, exponent=2.0, cap="auto", *, error=None):
     """[Z, X radius, front Y, back Y, optional X centre] stations."""
     integer(segments, 4, 2048)
     integer(steps, 1, 256)
-    if not 0.6 <= exponent <= 8 or (type(cap) is not bool and cap != "quads"):
-        raise ValueError("Use exponent 0.6..8 and cap true, false or quads")
+    if not 0.6 <= exponent <= 8 or (type(cap) is not bool and cap not in ("quads", "auto")):
+        raise ValueError("Use exponent 0.6..8 and cap true, false, auto or quads")
+    if cap == "auto":
+        cap = "quads" if segments >= CAP_THRESHOLD and segments % 2 == 0 and exponent > 1 else True
     if cap == "quads" and (segments % 2 or exponent < 1):
         raise ValueError("Quad caps require even segments and a convex section (exponent at least 1)")
     s = np.array(sections, dtype=float)
@@ -309,6 +314,7 @@ def _quad_grid(ring, ids, offset):
 
 def quad_caps(xyz, faces):
     """Close convex even loops with quads, bounding the size of the regular grid."""
+    xyz = points(xyz, minimum=4)
     extra, result = [], []
     for face in faces:
         if len(face) == 4:
@@ -317,6 +323,10 @@ def quad_caps(xyz, faces):
         if len(face) < 4 or len(face) % 2:
             raise ValueError("Quad caps require even loops of at least four vertices")
         ids = list(face)
+        if any(not isinstance(i, (int, np.integer)) or not 0 <= i < len(xyz) for i in ids):
+            raise ValueError("Cap indices must refer to supplied vertices")
+        if len(set(ids)) != len(ids):
+            raise ValueError("Use a simple loop without repeated cap vertices")
         ring = xyz[ids]
         center = np.mean(ring, axis=0)
         # Bound the dense solve at 63 x 63 unknowns. A reduction strip on very

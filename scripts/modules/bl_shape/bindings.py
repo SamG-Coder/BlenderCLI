@@ -11,12 +11,19 @@ import numpy as np
 from .audit import tree
 from .deform import Batch, snapshot
 from .surface import check_name, number
+from .transport import Write
 
 _BINDING = "_bl_shape_binding_v1"
 
 
 def topology(mesh):
     """Ignore coordinates and changing triangulation diagonals. Include polygon boundaries."""
+    if isinstance(mesh, bpy.types.Curve):
+        layout = [
+            (s.type, len(s.points), s.use_cyclic_u, s.order_u if s.type == "NURBS" else 0)
+            for s in mesh.splines
+        ]
+        return sha256(repr(layout).encode("ascii")).hexdigest()
     counts = (len(mesh.vertices), len(mesh.loops), len(mesh.polygons))
     digest = sha256(np.asarray(counts, dtype="<i8"))
     for seq, attr in ((mesh.loops, "vertex_index"), (mesh.polygons, "loop_total")):
@@ -90,14 +97,71 @@ class Anchors:
         return cls(indices, weights)
 
 
+class CurveState:
+    """Stage 3D control points in spline order, preserving rational weights and tilt."""
+
+    def __init__(self, obj):
+        data = obj.data
+        if data.users != 1 or not data.is_editable or data.shape_keys:
+            raise ValueError(f"{obj.name} requires an editable single-user curve without shape keys")
+        if data.dimensions != "3D" or not data.splines or any(
+            s.type not in ("POLY", "NURBS") or not s.points for s in data.splines
+        ):
+            raise ValueError("A curve follower requires nonempty 3D POLY or NURBS splines")
+        self.obj = obj
+        self.matrix = np.asarray(obj.matrix_world, dtype=float)
+        self.inverse = np.linalg.inv(self.matrix[:3, :3])
+        self.original = []
+        for spline in data.splines:
+            values = np.empty((len(spline.points), 4), dtype="f")
+            spline.points.foreach_get("co", values.ravel())
+            self.original.append(values)
+        self.before = np.vstack(self.original)[:, :3] @ self.matrix[:3, :3].T + self.matrix[:3, 3]
+        self.xyz = self.before.copy()
+
+    def writes(self):
+        delta = (self.xyz - self.before) @ self.inverse.T
+        self.staged = []
+        start = 0
+        for spline, old in zip(self.obj.data.splines, self.original):
+            new = old.copy()
+            new[:, :3] += delta[start : start + len(old)]
+            if not np.isfinite(new).all():
+                raise ValueError(f"Non-finite coordinates for {self.obj.name}")
+            self.xyz[start : start + len(old)] = new[:, :3] @ self.matrix[:3, :3].T + self.matrix[:3, 3]
+            start += len(old)
+
+            def update(values, spline=spline):
+                spline.points.foreach_set("co", values.ravel())
+                self.obj.data.update_tag()
+
+            self.staged.append(new)
+            yield Write(update, old, new)
+
+
+def follower(name):
+    obj = bpy.context.scene.objects[name]
+    return CurveState(obj) if obj.type == "CURVE" else snapshot(name, allow_keys=True)
+
+
+def store_binding(obj, source, anchors, offsets):
+    obj[_BINDING] = {
+        "source": source,
+        "driver_topology": topology(source.data),
+        "topology": topology(obj.data),
+        "offsets": packed(offsets),
+        **anchors.record(),
+    }
+
+
 def bind(source, name, *, max_distance=None, replace=False, pins=()):
-    """Bind a follower to a source without changing either mesh. Pins are [follower, source]."""
+    """Bind mesh vertices or spline points to a mesh without moving either object."""
     if bpy.context.mode != "OBJECT":
         raise ValueError("Binding requires Object Mode")
     if source == name or type(replace) is not bool:
-        raise ValueError("Bind two distinct meshes and use a boolean replace switch")
+        raise ValueError("Bind two distinct objects and use a boolean replace switch")
     bpy.context.view_layer.update()
-    target = snapshot(name, allow_keys=True)
+    target = follower(name)
     driver = snapshot(source, False)
     if _BINDING in target.obj and not replace:
         raise ValueError("Already bound. Set replace to rebind")
@@ -131,13 +195,7 @@ def bind(source, name, *, max_distance=None, replace=False, pins=()):
     offsets = np.zeros_like(diff)
     use = np.any(diff != 0, axis=1)
     offsets[use] = np.einsum("nij,nj->ni", frames(driver.xyz[anchors.indices[use]]), diff[use])
-    target.obj[_BINDING] = {
-        "source": driver.obj,
-        "driver_topology": topology(driver.obj.data),
-        "topology": topology(target.obj.data),
-        "offsets": packed(offsets),
-        **anchors.record(),
-    }
+    store_binding(target.obj, driver.obj, anchors, offsets)
     return {
         "name": name,
         "source": source,
@@ -147,9 +205,31 @@ def bind(source, name, *, max_distance=None, replace=False, pins=()):
     }
 
 
+def dependents(drivers):
+    """Find the complete, ordered set of live scene bindings downstream of edited meshes."""
+    from collections import defaultdict, deque
+
+    children = defaultdict(list)
+    for obj in bpy.context.scene.objects:
+        if _BINDING in obj and (source := obj[_BINDING].get("source")):
+            children[source.name].append(obj.name)
+    queue = deque(drivers)
+    found = []
+    seen = set(drivers)
+    while queue:
+        for name in children[queue.popleft()]:
+            if name in seen:
+                raise ValueError(f"Direct edit conflicts with a binding or cycle at {name}")
+            seen.add(name)
+            found.append(name)
+            queue.append(name)
+    return found
+
+
 def propagate(batch, followers):
     """Evaluate the requested dependency graph on staged coordinates, independent of input order."""
     pending = set(followers)
+    paths = {}
     if pending.intersection(batch):
         raise ValueError("Cannot drive a mesh both directly and through a binding")
     while pending:
@@ -162,7 +242,7 @@ def propagate(batch, followers):
             if src.name in pending:
                 continue
             row = obj[_BINDING]
-            state = snapshot(name, allow_keys=True)
+            state = follower(name)
             source = batch.reference(src.name)
             if topology(src.data) != row["driver_topology"] or topology(obj.data) != row["topology"]:
                 raise ValueError(f"Topology changed. Rebind {name}")
@@ -172,12 +252,16 @@ def propagate(batch, followers):
             use = np.any(offsets != 0, axis=1)
             basis = frames(source.xyz[anchors.indices[use]])
             state.xyz[use] += np.einsum("ni,nij->nj", offsets[use], basis)
-            state.stage()
-            batch[name] = state
+            if isinstance(state, CurveState):
+                paths[name] = state
+            else:
+                state.stage()
+                batch[name] = state
             pending.remove(name)
             break
         else:
             raise ValueError("Circular surface dependency")
+    return paths
 
 
 def transfer(followers, *, strict=True, **edit):

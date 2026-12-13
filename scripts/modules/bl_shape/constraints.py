@@ -169,6 +169,7 @@ def solve_points(
     constraints=(),
     chains=(),
     views=(),
+    lock_depth=False,
     prior=None,
     tolerance=1.0e-5,
     iterations=60,
@@ -225,16 +226,33 @@ def solve_points(
     extent = max(1.0e-6, np.linalg.norm(np.ptp(before, axis=0)))
     projections = []
     observations = []
+    if type(lock_depth) is not bool or (lock_depth and len(views) != 1):
+        raise ValueError("Use lock_depth=true for exactly one calibrated view")
     for view in views:
-        if set(view) - {"matrix", "camera", "points", "weight", "aspect"}:
+        if set(view) - {"matrix", "camera", "points", "pixels", "size", "weight", "aspect"}:
             raise ValueError("Use shape match for image masks or supply named image points")
-        projection = Projection.from_view(view, view.get("aspect"))
+        if ("pixels" in view) == ("points" in view):
+            raise ValueError("Supply normalized points or pixels with image size")
+        size = None
+        aspect = view.get("aspect")
+        if "pixels" in view or "size" in view:
+            size = np.asarray(view.get("size"), dtype=float)
+            if (size.shape != (2,) or not np.isfinite(size).all() or min(size) < 2
+                    or "aspect" in view):
+                raise ValueError("Use size [width, height] in pixels without an aspect override")
+            aspect = size[0] / size[1]
+        projection = Projection.from_view(view, aspect)
         projections.append(projection)
         weight = _real(view.get("weight", 1.0))
-        if weight <= 0 or not view["points"]:
+        samples = view.get("pixels", view.get("points"))
+        if weight <= 0 or not isinstance(samples, dict) or not samples:
             raise ValueError("Empty or invalid reference observation")
-        for key, xy in view["points"].items():
+        for key, xy in samples.items():
+            if key not in ids:
+                raise ValueError(f"Unknown landmark {key}")
             uv = points([xy], columns=2)[0]
+            if "pixels" in view:
+                uv /= size
             # Convert normalized image residuals to scene units even for
             # a single landmark, whose point-cloud diameter would be zero.
             index = ids[key]
@@ -248,8 +266,18 @@ def solve_points(
                 return mult * camera.project(p, derivative=True)[1][0]
 
             terms.append((np.array([index]), observation, derivative))
-            observations.append((projection, index, uv))
-    if views:
+            observations.append((projection, index, uv, size))
+            if lock_depth:
+                axis = projection.depth_axis()
+
+                def depth(p, normal=axis, origin=before[index]):
+                    return (p - origin) @ normal
+
+                def depth_gradient(p, normal=axis):
+                    return normal[None, :]
+
+                terms.append((np.array([index]), depth, depth_gradient))
+    if views and not lock_depth:
         check_views(projections, before.mean(0))
     if not terms and not targets:
         raise ValueError("No measurements or targets")
@@ -312,13 +340,14 @@ def solve_points(
             damping = max(damping * 0.3, 1.0e-10)
         else:
             damping *= 8
-    uv_error = max(
-        (float(np.linalg.norm(camera.project(x[[index]])[0] - uv)) for camera, index, uv in observations),
-        default=None,
-    )
+    offsets = [(camera.project(x[[i]])[0] - uv, size) for camera, i, uv, size in observations]
+    uv_error = max((float(np.linalg.norm(d)) for d, _ in offsets), default=None)
+    pixel_error = max((float(np.linalg.norm(d * s)) for d, s in offsets if s is not None), default=None)
     return x, {
         "iterations": step,
         "max_image_error_uv": uv_error,
+        "max_image_error_px": pixel_error,
+        "depth_locked": lock_depth,
         "initial_error": initial,
         "max_error": error,
         "relations": len(terms),

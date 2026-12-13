@@ -116,17 +116,107 @@ bl_shape.transfer(["Trim", "Part.Low"], check_pairs=[["Part", "Trim"]])
 
 Pass all required bound dependants in `followers` to include them in the same edit. Alternatively call `transfer` after changing the base mesh in another tool. The dependency graph orders the listed meshes, including chains. Cycles and direct edits to the same follower are rejected. Bindings update on an explicit operation. There is no background handler or per-frame update.
 
+## Check the evaluated assembly
+
+`inspect` includes scene-wide `bounds` and per-object world bounds. Use `shape bounds` to restrict `objects` or add `size_limits`. Each X, Y or Z interval is inclusive. The report names the low and high object on each axis. `details=true` adds each object's world bounds and its dimensions along scaled local axes. Empty geometry is reported separately.
+
+The measurements use evaluated mesh vertices, tessellated curves, surfaces and text, and transformed hair control points. Set `strand_radius=true` to include the ellipsoids formed by transforming each point's radius. Missing radius attributes contribute zero. These are geometric measurements of scene objects. Renderer hair interpolation, shader displacement and unrealized instances can give different extents.
+
+~~~powershell
+& $b add cube Body '{}' shape bounds '{"size_limits":{"Z":[1.95,2.05]}}' shape silhouette '{"rows":[0.25,{"at":0.5,"label":"middle","width":1},0.75]}'
+& $b add cube Body '{}' add cube Cover '{"location":[1,-3,0]}' shape visibility '{"name":"Body","occluders":["Cover"]}'
+~~~
+
+- `shape silhouette` measures each row from the top of the selected geometry (0) to the bottom (1). Width is divided by projected height. A positive `delta` means wider than the reference. The report names the objects defining each edge. Empty rows give a null width. Use `half_band=0.004` to include the outline within 0.4% of the height on either side of a row.
+- To compare with a mask, pass `image` and rows without target widths. Use `channel="alpha"` or `"luma"` and a `threshold` between zero and one. The mask supplies the image size. Only the outer envelope is measured. Hair uses straight segments between control points.
+- `shape visibility` samples rays across a target surface's projected box. It reports the visible fraction of samples hitting the target, the visible centre and first blockers. The example covers half the target. Use `resolution=[128,128]` for smaller features. Only named occluders count. Surfaces are opaque, including glass. Materials, lights, hair strands and camera clipping distances are ignored.
+- Both tools default to a front view along +Y with Z up. For a calibrated view pass `"view":{"camera":"Lens","size":[1600,1200]}`. Omit `size` with a mask. A normalized 3 by 4 projection `matrix` can replace `camera`. Pixel coordinates start at the upper left. Visibility samples the part inside the frame. The silhouette includes off-frame geometry. Match viewpoint and pose before interpreting a difference.
+
+### Surface checks
+
+Before delivery use `shape audit '{"full":true}'` for all scene meshes, self-intersections and all mesh pairs. This mode rejects a restricted `name` or `objects` list. Read `coverage.checked_meshes`, `coverage.scene_meshes`, `coverage.omitted_examples` and `self_intersections_checked` alongside `result.ok`. A scoped audit can pass while other objects contain defects. Include `curves=true` to check tessellated curve, surface and text geometry. Hair strands contribute to bounds only.
+
+`shape audit` with `name` returns a single mesh or tessellated surface report. Omit `name` for the assembly report. Supply `objects` to limit the scope, or omit it to measure all supported scene objects. The assembly report accepts the same `size_limits` and `strand_radius` options as bounds.
+
+~~~python
+from bl_shape.audit import audit
+
+report = audit(
+    objects=["Housing", "Lip", "Insert"],
+    intersections=True,
+    check_pairs=[
+        {"pair": ["Housing", "Lip"], "mode": "join"},
+        {"pair": ["Lip", "Insert"], "minimum": 0.002},
+    ],
+)
+if not report["ok"]:
+    print(report["bounds"], report["issues"], report["contacts"])
+~~~
+
+Check the inner `result.ok` in CLI responses. A completed audit can report defects even when the command itself succeeded. Mesh diagnostics include degenerate faces, loose geometry, winding and non-manifold edges. Open boundaries can be intentional. Use `details=true` for per-surface reports. Add `curves=true` to diagnose tessellated curves, text and surfaces alongside meshes. Named pair checks always use the specified surfaces. Hair contributes to bounds only.
+
+`intersections=true` checks non-adjacent triangles **within** each surface. Use `check_pairs` for crossings **between** surfaces. Each pair is unordered. Reversed duplicates run once and contradictory rules fail. `all_pairs=true` adds a clear rule for every remaining pair among checked surfaces. This can be expensive. Clear pairs are omitted from the all-pairs output unless `details=true`.
+
+| Rule | Acceptance condition |
+| --- | --- |
+| `["A","B"]` or `{"pair":["A","B"],"mode":"clear"}` | No detected triangle crossings. Add a positive `minimum` to require clearance in world units. |
+| `{"pair":["A","B"],"mode":"join"}` | At least one detected triangle crossing. This checks an intentional overlap and leaves topology alone. |
+| `{"pair":["A","B"],"mode":"allow"}` | Report crossings and accept either result. |
+
+Use `{"within":["A","B","C"],"mode":"allow"}` for every pair in one group or `{"between":[["A","B"],["C","D"]],"minimum":0.002}` to check all four interfaces between two groups. The same rules work on staged edits. Only allow overlaps you have verified as intentional. The summary counts `accepted_overlaps` and `undeclared_overlaps` separately. Explicit clearance and join rules are checked even for disjoint bounding boxes. `pairs_checked` includes pairs proven clear by bounds.
+
+A crossing report gives triangle indices and a world-space example. A clearance failure gives two closest feature points on a violating pair. The distance is an example below the threshold. Use `shape gap` for vertex-to-surface statistics. These tests check surfaces and cannot establish solid containment, a watertight join or exact coplanar contact. Recheck evaluated geometry after pose or modifier changes.
+
+## Curves and local folds
+
+Bind an existing 3D POLY or NURBS curve to a mesh with `shape bind`. Control points are numbered consecutively in spline order. Each spline keeps its rational weights, tilt and radius. Use single-user curve data without shape keys. A binding follows the source's base triangles. Include the curve in `followers` when editing or call `shape transfer` afterwards. Rebind after changing topology.
+
+The following example constructs an editable dashed curve, bends its supporting sheet and checks the clearance.
+
+~~~powershell
+$b = '.\install\blender.exe'
+$trace = '{"source":"Sheet","name":"Trim","points":[[-0.7,0,0],[0.7,0,0]],"spacing":0.025,"radius":0.003,"offset":0.01,"dash":[0.06,0.04]}'
+$bend = '{"name":"Sheet","guides":[{"start":[0,-0.6,0],"end":[0,0.6,0],"kind":"compression","width":0.35,"height":0.03}],"max_slope":0.4,"followers":["Trim"]}'
+$checks = '{"objects":["Sheet","Trim"],"intersections":true,"check_pairs":[{"pair":["Sheet","Trim"],"minimum":0.001}]}'
+& $b add plane Sheet '{"shape":{"x_segments":48,"y_segments":48}}' shape trace $trace shape folds $bend shape audit $checks
+~~~
+
+`shape trace` samples a world-space polyline at a maximum `spacing` along the guide, preserving its corners. It projects the samples to the nearest base triangles and stores the binding. `radius` controls the bevel. Signed `offset` follows the oriented triangle normal. Use `max_distance` to reject a distant projection. On tightly folded or multi-layer geometry, check which side the nearest triangles belong to.
+
+Use `inset` to trim both ends of an open path or `closed=true` to close a guide without repeating its first point. The default is continuous. `dash=[length,gap]` centres complete dashes in the available length. Spacing applies before projection. Check the evaluated curve after large bends.
+
+`shape folds` takes world-space guides, each with `start`, `end`, support radius `width` and signed `height`. The default `drape` gives one broad rise or depression. `compression` adds a trough on both sides of the crest. The effect tapers to zero at the ends and support boundary. A vertex `group` can restrict the effect to one side of a thin object. Use enough vertices across each guide to resolve its profile.
+
+The combined displacement follows area-weighted vertex normals. `max_slope` (default 0.6) limits the change in displacement divided by the original triangle edge length. The report includes the applied `scale`, affected vertices and measured `peak_slope`. This is a static shape edit. Use `preview=true` to check the effect before writing it.
+
+### Folds from a rest mesh
+
+Use `strain` with or without guides. The rest mesh must have corresponding vertices and polygons. In this example the working sheet is shorter than the reference along X.
+
+~~~powershell
+$sheet = '{"shape":{"x_segments":32,"y_segments":16}}'
+$fold = '{"name":"Sheet","strain":{"rest":"Rest","direction":[1,0,0],"wavelength":0.4},"max_slope":0.35,"preview":true}'
+& $b add plane Rest $sheet add plane Sheet $sheet edit Sheet '{"scale":[0.92,1,1]}' shape folds $fold
+~~~
+
+The solver compares tangent lengths on corresponding triangles. For slack `s = rest_length / current_length - 1`, a small-slope sinusoid estimates amplitude as `wavelength * sqrt(s) / pi`. Transverse stretch damps the wave. Adjust `strength`, `tension`, world-space `origin` and `phase` in radians inside `strain`. Resolve each wavelength with at least four projected edge intervals. The model estimates static compression and omits time integration and cloth dynamics.
+
+### Surface colour and smoothing
+
+- `shape paint '{"name":"Sheet","attribute":"Tint","points":[[0,0,0]],"radius":0.08,"color":[0.5,0.12,0.03,1]}'` writes linear RGBA to a POINT FLOAT_COLOR layer on the base mesh. Connect the named colour attribute to the material. New layers start with `background` (opaque black by default). Each call combines marks by nearest distance and blends once using `opacity` and `hardness`. Propagation uses edge-path distance from projected seed triangles, keeping disconnected sheets separate. Use `max_distance` to limit projection and refine the mesh if marks fall between vertices. `preview=true` reports coverage without creating an attribute.
+- `shape relax '{"name":"Sheet","limit":0.003,"iterations":3,"strength":0.5,"bend":0.35,"preview":true}'` smooths in the normal direction. The ratio of local edge scale to curvature radius attenuates movement around features. Smaller `bend` preserves sharper turns. Open boundaries, invalid neighbourhoods, explicit vertex `pins` and zero-weight vertices of an optional `group` stay fixed. The world-space `limit` bounds the total movement.
+
 ## Validation and dependent data
 
-The following options apply to `fit`, `solve`, `match`, `resize`, `morph` and `transfer`.
+The following options apply to `fit`, `solve`, `match`, `resize`, `morph`, `folds`, `relax` and `transfer`. Standalone `thickness` always uses strict validation.
 
 | Option | Behaviour |
 |---|---|
 | `preview=true` | Compute the staged coordinates, validation and dependent writes. Return a report without publishing them. |
-| `strict=true` | Validate each edited base mesh for invalid data, degeneracy and non-adjacent self-intersections. Default for all six except `fit`. |
-| `check_pairs=[["A","B"]]` | Also reject triangle intersections between these named surfaces. Either mesh can be a stationary reference. |
+| `strict=true` | Validate each edited base mesh for invalid data, degeneracy and non-adjacent self-intersections. Default for all except `fit`. |
+| `check_pairs=[["A","B"]]` | Apply the surface rules above before committing. Checks use staged base meshes and tessellated base curve bevels. Either object can be a stationary reference. A failed check cancels the whole batch. |
 | `allow_existing_contacts=true` | Enable validation and allow an intersection only when both triangles kept their original indices, vertex order and positions. Inspect `existing_contacts`. A moved contact still fails. |
-| `followers=[...]` | Evaluate stored surface bindings on staged geometry before publishing the edit. |
+| `followers=[...]` | Evaluate stored surface bindings on staged geometry before publishing the edit. For a driver edit, `followers="auto"` discovers downstream mesh and curve bindings in the scene, including chains. `transfer` requires a list. |
 
 For `fit`, `solve`, `match` and `resize`, `armatures` can name visible, editable, single-user rest rigs in the view layer. Disable mirrored bone editing. The field maps bone endpoints and its derivative transports the roll direction. Only rest-bone writes enter Edit Mode. The operation restores selection and the active object. Check the resulting poses, skinning and constraints yourself. Rig drivers, animation curves and weights remain as authored.
 

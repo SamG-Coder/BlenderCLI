@@ -1,19 +1,28 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Constraint-based modelling commands for BlenderCLI and direct Python."""
 
-from .geometry import LandmarkField, blend, loft, patch, profile, quads
+from .geometry import LandmarkField, blend, loft, patch, profile, quad_caps, quads
 
 # Only Blender-side operations need bpy. Array geometry and the landmark
 # solver also work in a standalone Python process with NumPy.
 _OPERATIONS = {
+    "preflight": "subdivision",
+    "recap": "subdivision",
+    "bounds": "inspection",
+    "silhouette": "outlines",
+    "visibility": "outlines",
     "differential": "metrics",
     "fairness": "variation",
     "fit": "deform",
+    "folds": "draping",
+    "relax": "relaxation",
     "tape": "measurements",
     "resize": "measurements",
     "morph": "regional_fit",
     "lod": "bindings",
     "bind": "bindings",
+    "trace": "paths",
+    "paint": "pigment",
     "transfer": "bindings",
     "optimize": "panels",
     "align": "continuity",
@@ -27,7 +36,7 @@ _OPERATIONS = {
     "adapt": "topology",
     "weld": "seams",
 }
-__all__ = ("LandmarkField", "blend", "command", "loft", "make_mesh", "patch", "profile", "quads") + tuple(
+__all__ = ("LandmarkField", "blend", "command", "loft", "make_mesh", "patch", "profile", "quad_caps", "quads") + tuple(
     _OPERATIONS
 )
 
@@ -89,11 +98,13 @@ SHAPES = {
     "loft": {
         "name": "Hull",
         "sections": [[0, 1, -1, 1], [2, 0.8, -1, 0.7]],
-        "segments": 64,
+        "segments": 32,
         "steps": 6,
         "exponent": 2,
-        "cap": True,
+        "cap": "auto",
     },
+    "preflight": {"objects": ["Hull"]},
+    "recap": {"source": "Hull", "name": "QuadHull", "threshold": 32},
     "patch": {
         "name": "Panel",
         "bottom": [[0, 0, 0], [1, 0, 0]],
@@ -104,6 +115,11 @@ SHAPES = {
         "v": 16,
     },
     "differential": {"name": "Panel", "vertices": [0]},
+    "relax": {"name": "Panel", "limit": 0.005, "preview": True},
+    "folds": {
+        "name": "Panel", "preview": True,
+        "guides": [{"start": [0.1, 0.5, 0], "end": [0.9, 0.5, 0], "width": 0.25, "height": 0.03}],
+    },
     "fairness": {
         "name": "Panel",
         "origin": [0.1, 0.1, 1],
@@ -136,8 +152,22 @@ SHAPES = {
     },
     "lod": {"source": "Panel", "name": "PanelLow", "ratio": 0.6},
     "bind": {"source": "Panel", "name": "PanelLow", "replace": True},
+    "paint": {
+        "name": "Panel", "attribute": "Tint", "points": [[0.5, 0.5, 0]], "radius": 0.15,
+        "color": [0.55, 0.2, 0.08, 1], "preview": True,
+    },
     "transfer": {"followers": ["PanelLow"]},
-    "audit": {"name": "Hull", "intersections": True},
+    "trace": {
+        "source": "Panel", "name": "Trim", "points": [[0.1, 0.4, 0.1], [0.9, 0.4, 0.1]],
+        "spacing": 0.02, "radius": 0.002, "offset": 0.003, "dash": [0.06, 0.03],
+    },
+    "bounds": {"objects": ["Hull", "Panel"], "strand_radius": False},
+    "silhouette": {"objects": ["Hull"], "rows": [0.2, {"at": 0.5, "width": 0.8}, 0.8]},
+    "visibility": {"name": "Hull", "occluders": ["Panel"]},
+    "audit": {
+        "full": True,
+        "check_pairs": [{"pair": ["Panel", "Trim"], "mode": "clear", "minimum": 0.0001}],
+    },
     "section": {"name": "Hull", "axis": "Z", "at": [0.1, 1, 1.9], "loops": True},
     "gap": {"source": "Hull", "target": "Panel"},
     "weld": {"objects": ["Panel", "Shoulder"], "name": "Joined", "tolerance": 0.00001},
@@ -229,7 +259,7 @@ def command(group, action, options=None):
 
         return section(**options)
     if action in ("audit", "gap"):
-        from .audit import gap, measure
+        from .audit import audit, gap
 
-        return (measure if action == "audit" else gap)(**options)
+        return (audit if action == "audit" else gap)(**options)
     raise ValueError("Use shape help for available commands")

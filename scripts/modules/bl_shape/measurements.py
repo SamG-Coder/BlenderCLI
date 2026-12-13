@@ -186,6 +186,7 @@ def resize(
     iterations=15,
     tolerance=1e-5,
     strict=True,
+    thickness=(),
     **edit,
 ):
     """Simultaneous least-norm field steps on measured lengths, always from the original mesh."""
@@ -236,11 +237,15 @@ def resize(
         else:
             raise ValueError("Measurement constraints cannot be satisfied without stalling or folding")
     minimum = batch.apply(field)
+    if thickness and len(pins):
+        batch.protect(points(pins), radius)
+    layers = batch.layers(thickness)
     final = stored_lengths(state, tapes)
     residual = float(np.max(abs(final - goal)))
     if residual > tolerance:
         raise ValueError(f"Measured length residual {residual:g} exceeds {tolerance:g}")
-    return batch.commit(strict, **edit) | {
+    return batch.commit(strict or bool(layers), **edit) | {
+        "thickness": layers,
         "iterations": step,
         "max_error": residual,
         "before": dict(zip(targets, initial.tolist())),

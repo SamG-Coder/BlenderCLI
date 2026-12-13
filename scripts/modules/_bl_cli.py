@@ -369,23 +369,24 @@ def invoke_in_context(name, args, area_type=None):
     raise ValueError(f"No {area_type} area in the current workspace")
 
 
-def world_bounds(obj):
-    from mathutils import Vector
-    corners = [obj.matrix_world @ Vector(co) for co in obj.bound_box]
-    return [[fn(p[i] for p in corners) for i in range(3)] for fn in (min, max)]
-
-
 def inspect_scene():
-    bpy.context.view_layer.update()
+    from bl_shape.inspection import bounds
+
     scene = bpy.context.scene
+    summary = bounds(details=True)
+    measured = {r["name"]: r for r in summary.pop("objects")}
+    objects = []
+    for ob in scene.objects:
+        row = measured.get(ob.name)
+        if row is None:
+            row = {"name": ob.name, "type": ob.type, "dimensions": list(ob.dimensions), "world_bounds": None}
+        row["position"] = list(ob.matrix_world.translation)
+        objects.append(row)
     return {
         "file": bpy.data.filepath, "scene": scene.name,
         "frame": scene.frame_current, "engine": scene.render.engine,
         "camera": scene.camera.name if scene.camera else None,
-        "objects": [{"name": ob.name, "type": ob.type,
-                     "position": list(ob.matrix_world.translation),
-                     "dimensions": list(ob.dimensions),
-                     "world_bounds": world_bounds(ob) if ob.type in {'MESH', 'CURVE', 'SURFACE', 'FONT'} else None} for ob in scene.objects],
+        "bounds": summary, "objects": objects,
     }
 
 
@@ -592,6 +593,12 @@ def file_action(verb, path):
     if not path.is_file() or not path.stat().st_size:
         raise OSError(f"Expected file is missing or empty: {path}")
     result = {"file": str(path), "bytes": path.stat().st_size}
+    if verb in {"open", "save"} and any(
+            m.type == "SUBSURF" for ob in bpy.context.scene.objects for m in ob.modifiers):
+        # A graph update to inspect evaluated geometry can itself be the expensive operation.
+        from bl_shape import preflight
+        if risks := preflight()["risks"]:
+            result["subdivision_warnings"] = risks
     if verb == "render" and scene.render.engine == "CYCLES":
         if _cycles_policy != "SCENE" and _last_device:
             result["backend"], result["devices"] = _last_device

@@ -47,6 +47,33 @@ class Projection:
         jac = (m[None, :2, :3] - uv[:, :, None] * m[2, :3]) / w[:, :, None]
         return uv, jac
 
+    def depth_axis(self):
+        """Unit normal to the camera's constant-depth planes, including affine views."""
+        axis = self.matrix[2, :3]
+        if not np.any(axis):
+            axis = np.cross(self.matrix[0, :3], self.matrix[1, :3])
+        return axis / np.linalg.norm(axis)
+
+    def rays(self, uv, geometry):
+        """Back-project image samples. Orthographic rays start ahead of all supplied parts."""
+        linear, offset = self.matrix[:, :3], self.matrix[:, 3]
+        image = np.column_stack((uv, np.ones(len(uv))))
+        if np.any(linear[2]):
+            if np.linalg.matrix_rank(linear) != 3:
+                raise ValueError("Expected a finite camera centre or an orthographic projection")
+            inverse = np.linalg.inv(linear)
+            directions = image @ inverse.T
+            directions /= np.linalg.norm(directions, axis=1, keepdims=True)
+            return np.broadcast_to(-inverse @ offset, directions.shape), directions
+        # Image y points down. X crossed with Y therefore points into the view.
+        forward = self.depth_axis()
+        front = min((xyz @ forward).min() for xyz in geometry)
+        extent = max(np.ptp(xyz, axis=0).max() for xyz in geometry)
+        samples = image * offset[2] - offset
+        samples[:, 2] = front - max(0.01 * extent, abs(front) * 1e-5)
+        origins = samples @ np.linalg.inv(np.vstack((linear[:2], forward))).T
+        return origins, np.broadcast_to(forward, origins.shape)
+
 
 def check_views(cameras, center):
     axes = np.vstack([c.project(center[None], derivative=True)[1][0] for c in cameras])

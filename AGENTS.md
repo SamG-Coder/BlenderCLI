@@ -16,7 +16,7 @@ $b = if ($env:BLENDERCLI_EXE) { $env:BLENDERCLI_EXE }
 & $b shape help
 ~~~
 
-If the executable is missing, see [setup and builds](README.md). For an existing scene, start with `& $b open path/to/input.blend inspect`. Run only trusted scripts.
+If the executable is missing, see [setup and builds](README.md). Run only trusted scripts. For an existing scene, read `open` and its optional `subdivision_warnings` before requesting evaluated geometry. Use `inspect` for bounds and the scene inventory.
 
 ## Choose how to work
 
@@ -38,8 +38,10 @@ Try the [panel example](examples/panel.py) to verify a new installation. Use a f
 - Keep each asset job focused on one design. When delegating vehicle work, give each agent one vehicle, one reference and its own output folder. Keep unrelated scenery out of the asset.
 - Establish proportions and silhouettes before adding detail. Build the forms in 3D. Never paste a reference image over the mesh to simulate geometry. Name parts and place pivots so doors, wheels and other moving pieces can be edited independently.
 - Choose [shape tools](cli/SHAPES.md) for construction, [constraints](cli/CONSTRAINTS.md) for dimensions, fitting and thickness, and [surface tools](cli/SURFACES.md) for curvature, reflections, seams and trimming. Measure before and after an edit. Protect intentional creases and openings.
-- For [assemblies](cli/ASSEMBLIES.md), identify the driving meshes, keys, armatures and followers. Preview the edit with explicit contact pairs. Check measurements and seams again on the saved result.
-- Save the clean asset before adding temporary studio lights, cameras or backdrops. Reopen the saved file, run `validate` and inspect relevant meshes with `shape audit`. Check dimensions, intersections, intended openings and moving-part clearance.
+- Before subdividing dense rings, prefer `loft(cap="auto")` or `bl_shape.quad_caps`. Run `shape preflight '{}'` before the first graph update or render. Inspect flagged faces. Test [cap repair](cli/SHAPES.md#before-subdivision) on a copy before adding bindings, keys or detail.
+- With one calibrated reference and reliable starting depth, use [depth-locked landmarks](cli/CONSTRAINTS.md#fit-one-view-at-known-depth). Compare `shape silhouette` from matching views, check which objects define each edge and use `shape visibility` for openings. Identify inferred dimensions.
+- For [assemblies](cli/ASSEMBLIES.md), use `paint` for colour marks, `trace` for bound trim, `folds` for fabric and `relax` for local smoothing. Preview edits with explicit clearance rules. Pass `followers="auto"` to propagate live bindings.
+- Save the clean asset before adding temporary lights, cameras or backdrops. Reopen it and run `validate` and [a scene audit](cli/ASSEMBLIES.md#surface-checks) with `shape audit '{"full":true}'`. Read `result.ok`, coverage, defects and contact locations. Declare intentional joins, include tessellated curves when relevant, and recheck after changing pose. Report the scope of partial checks.
 - Render a `preview` from the reference angle and another revealing angle. Inspect the images, fix visible problems and repeat. Use `render` for final output. [Cycles selects hardware automatically](cli/CYCLES.md).
 - Return paths to the deliverables, the checks performed and any remaining issues. Distinguish measured results from visual judgement.
 
