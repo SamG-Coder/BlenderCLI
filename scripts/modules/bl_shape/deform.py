@@ -24,8 +24,12 @@ class MeshState:
 
     def stage(self):
         """Quantize like Blender before measuring the final wall or image error."""
-        points = self.xyz @ self.inverse[:3, :3].T + self.inverse[:3, 3]
-        self.local = np.ascontiguousarray(points, dtype="f")
+        # Only transform displacement. An absolute world -> local round trip
+        # can move untouched vertices at a rotated or translated panel rim.
+        original = np.empty(self.before.shape, dtype="f")
+        self.obj.data.vertices.foreach_get("co", original.ravel())
+        delta = (self.xyz - self.before) @ self.inverse[:3, :3].T
+        self.local = np.ascontiguousarray(original + delta, dtype="f")
         if not np.isfinite(self.local).all():
             raise ValueError(f"Non-finite coordinates for {self.obj.name}")
         self.xyz = self.local @ self.matrix[:3, :3].T + self.matrix[:3, 3]
@@ -38,7 +42,7 @@ def snapshot(name, editable=True):
     mesh = obj.data
     if editable and (mesh.shape_keys or mesh.users > 1 or not mesh.is_editable):
         raise ValueError(f"{name} requires an editable single-user mesh without shape keys")
-    matrix = np.array(obj.matrix_world)
+    matrix = np.array(obj.matrix_world, dtype=np.float64)
     inverse = np.linalg.inv(matrix)
     before = coordinates(mesh, matrix)
     tri = np.empty(3 * len(mesh.loop_triangles), dtype="i")
@@ -109,7 +113,7 @@ class Batch(dict):
             reports.append(constrain(self, **pending.pop(i)))
         return reports
 
-    def commit(self, strict):
+    def commit(self, strict, *, preview=False):
         if type(strict) is not bool:
             raise ValueError("strict must be boolean")
         planned = []
@@ -131,6 +135,9 @@ class Batch(dict):
             planned.append((obj.data, coords, original))
             peak = max(peak, float(np.linalg.norm(state.xyz - state.before, axis=1).max()))
             total += len(state.local)
+        result = {"objects": list(self), "vertices": total, "max_move": peak}
+        if preview:
+            return result
         try:
             for mesh, coords, _ in planned:
                 mesh.vertices.foreach_set("co", coords)
@@ -140,7 +147,7 @@ class Batch(dict):
                 mesh.vertices.foreach_set("co", original)
                 mesh.update()
             raise
-        return {"objects": list(self), "vertices": total, "max_move": peak}
+        return result
 
 
 def fit(objects, source, target, radius, pins=(), mirror=False, *, thickness=(), strict=False):

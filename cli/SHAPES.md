@@ -32,17 +32,37 @@ This is a static form study. The lids wrap solid eyeballs. The lips meet at a re
 
 ## Use the general shape tools
 
-`shape help` prints an executable example for each action. A shape action accepts one JSON object. A mesh is created in the current scene without needing a selection. All measurement commands use the evaluated mesh in world coordinates.
+`shape help` prints an executable example for each action. A shape action accepts one JSON object. A mesh is created in the current scene without needing a selection. Surface edits and seam fitting use the base mesh in world coordinates. The audit and ray scans inspect the evaluated result.
+
+The [surface editing guide](SURFACES.md) covers curvature and reflection optimisation, boundary matching, shared trim curves, normal measurements, limits and preview mode.
 
 | Action | Inputs and result |
 |---|---|
 | `loft` | Increasing cross sections `[z, x_radius, y_min, y_max]` with optional fifth column `x_center` on every row. Shape-preserving cubic interpolation controls the centre and positive radii. `segments` controls angular resolution and `steps` controls subdivisions per interval. `exponent` 2 gives ellipses, larger values give flatter sides. `cap` accepts true, false or `"quads"` for convex sections with even segment counts. |
 | `patch` | Four rails named `bottom`, `top`, `left`, `right`. Specify 3D points left to right along rows and bottom to top along columns. Corners must match. Chord lengths parameterize each rail. A Coons patch combines the four sampled boundaries. `u` and `v` set face counts. |
 | `blend` | Join paired 3D rails `start` and `end`. Optional `before` and `after` guides set the transverse tangent directions. Each row has the same number of points. `steps`, `tension` and `closed` control the Hermite strip. The strip is its own mesh. Use G2 and second guides for curvature, then weld the matching boundaries. |
+| `optimize` | Constrain a height edit, preserve groups and boundaries, minimise curvature variation and reflection distortion and verify the result. |
+| `align` | Measure or match sampled second- or third-order boundary derivatives across several quad strips in one solve. |
+| `trim` | Cut an editable insert, optional holes and a separate surround from a Coons surface. |
+| `reconstruct` | Recover calibrated normal targets from registered linear measurements under different known lights. |
 | `fit` | Fit existing independent meshes in `objects` from world-space `source` landmarks to `target` landmarks. Use `radius` for the distance of influence, `pins` for fixed positions and `mirror` for reflection across world X zero. This directly edits mesh positions. Use Object Mode and single-user meshes without shape keys. |
 | `section` | Slice `name` perpendicular to `axis` X, Y or Z at each value in `at`. Reports projected bounds, spans and summed intersection length. Lower-inclusive and upper-exclusive handling avoids counting coplanar edges twice. Disjoint loops contribute to one total length. |
 | `audit` | Count components, wire edges, open boundaries, inconsistent winding, overfull edges, degenerate triangles, face sizes and edge-length percentiles. Signed volume is available for closed, consistently oriented faces. Set `intersections` to true to check nonadjacent triangles with a bounding volume hierarchy. |
 | `gap` | Report distances from source vertices to the target surface and intersecting triangle pairs. Reverse the arguments to sample the other direction. This is a sampled diagnostic. It does not compute a guaranteed minimum clearance or certify that neither solid encloses the other. |
+
+### Inspect reflected surfaces
+
+`shape fairness` measures how quickly a surface section changes its bend. A cylinder can have high curvature and very low curvature variation. A small ripple in its surface can have the opposite signature. Use the same patch, spacing and window when comparing edits.
+
+~~~powershell
+& $b add plane Panel '{}' shape fairness '{"name":"Panel","origin":[-0.4,-0.4,1],"u":[0.8,0,0],"v":[0,0.8,0],"depth":2,"resolution":[65,65],"window":11}'
+~~~
+
+Give a corner `origin` and perpendicular world-space edge vectors `u` and `v`. Rays follow the negative normal of their cross product for at most `depth` units. Use an origin above the visible side. Each ray takes its first intersection with the named evaluated mesh. The command rejects missing rays. Select a single continuous surface region since stacked layers, cavities and sharp folds can produce jumps between hits.
+
+`resolution` specifies columns and rows including the endpoints. Use 5–1024 in each direction with at most 262,144 samples. The odd `window` is 5–127 samples and must fit both dimensions. It defaults to 11 on a 65 × 65 grid. The physical width is (window − 1) times the grid spacing. A local cubic fit smooths across each section and estimates derivatives along it. The outer half-window is excluded on each edge. `curvature_rms` is in inverse scene units. `variation_rms`, `variation_p95` and `variation_peak` are in inverse squared units. `peak_uv` is the distance along the two axes from the supplied origin to the largest absolute change. Values are directional estimates. Preserve intentional creases and examine neighbouring sections before changing a surface.
+
+See the [bonnet measurements, math and research](PANEL_STUDY.md) for matched edits with the original landmark fit and the constrained optimiser.
 
 ### Measurements and topology
 

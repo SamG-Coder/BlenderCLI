@@ -7,7 +7,12 @@ from .geometry import LandmarkField, blend, loft, patch, profile, quads
 # solver also work in a standalone Python process with NumPy.
 _OPERATIONS = {
     "differential": "metrics",
+    "fairness": "variation",
     "fit": "deform",
+    "optimize": "panels",
+    "align": "continuity",
+    "trim": "trimming",
+    "reconstruct": "photometry",
     "thickness": "deform",
     "solve": "constraints",
     "match": "reference",
@@ -93,14 +98,23 @@ SHAPES = {
         "v": 16,
     },
     "differential": {"name": "Panel", "vertices": [0]},
+    "fairness": {
+        "name": "Panel",
+        "origin": [0.1, 0.1, 1],
+        "u": [0.8, 0, 0],
+        "v": [0, 0.8, 0],
+        "depth": 2,
+        "resolution": [65, 65],
+        "window": 11,
+    },
     "blend": {
         "name": "Shoulder",
-        "start": [[0, 1, 0], [1, 1, 0]],
-        "end": [[0, 2, 1], [1, 2, 1]],
-        "before": [[0, 0, 0], [1, 0, 0]],
-        "before2": [[0, -1, 0], [1, -1, 0]],
-        "after": [[0, 2, 2], [1, 2, 2]],
-        "after2": [[0, 2, 3], [1, 2, 3]],
+        "start": [[i / 16, 1, 0] for i in range(17)],
+        "end": [[i / 16, 2, 1] for i in range(17)],
+        "before": [[i / 16, 0, 0] for i in range(17)],
+        "before2": [[i / 16, -1, 0] for i in range(17)],
+        "after": [[i / 16, 2, 2] for i in range(17)],
+        "after2": [[i / 16, 2, 3] for i in range(17)],
         "continuity": "G2",
         "steps": 12,
         "tension": 1,
@@ -144,6 +158,33 @@ SHAPES = {
             },
         ],
     },
+    "reconstruct": {
+        "lights": [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1]],
+        "samples": [{"vertex": 144, "intensity": [0.35, 0.45, 0.4, 0.4]}],
+    },
+    "trim": {
+        "name": "Insert",
+        "surround": "Surround",
+        "gap_uv": 0.01,
+        "outline": [[0.15, 0.2], [0.85, 0.2], [0.75, 0.7], [0.5, 0.85], [0.25, 0.7]],
+        "patch": {
+            "bottom": [[0, 0, 0], [1, 0, 0]],
+            "top": [[0, 1, 0], [1, 1, 0]],
+            "left": [[0, 0, 0], [0, 0.5, 0.1], [0, 1, 0]],
+            "right": [[1, 0, 0], [1, 1, 0]],
+        },
+    },
+    "align": {
+        "seams": [
+            {
+                "a": {"name": "Panel", "rail": list(range(272, 289))},
+                "b": {"name": "Shoulder", "rail": list(range(17))},
+                "order": 2,
+            }
+        ],
+        "measure_only": True,
+    },
+    "optimize": {"name": "Panel", "handles": [{"position": [0.5, 0.5, 0.1], "offset": 0.01}], "radius": 0.48},
 }
 
 

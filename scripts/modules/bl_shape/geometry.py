@@ -101,25 +101,37 @@ def loft(sections, segments=64, steps=6, exponent=2.0, cap=True, *, error=None):
     return grid.reshape(-1, 3), faces
 
 
+class Coons:
+    """One four-rail surface for regular grids and arbitrary parameter samples."""
+
+    def __init__(self, bottom, top, left, right):
+        def rail(edge):
+            e = points(edge, minimum=2)
+            t = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(e, axis=0), axis=1))]
+            if t[-1] <= 0:
+                raise ValueError("Expected a nonzero boundary length")
+            return np.column_stack([t / t[-1], e])
+
+        self.edges = [rail(e) for e in (bottom, top, left, right)]
+        b, t, l, r = self.edges
+        self.ends = np.stack([b[0, 1:], b[-1, 1:], t[0, 1:], t[-1, 1:]])
+        if not np.allclose(self.ends, [l[0, 1:], r[0, 1:], l[-1, 1:], r[-1, 1:]], rtol=0, atol=1.0e-8):
+            raise ValueError("Corners disagree. Both rows run left to right, columns bottom to top.")
+
+    def __call__(self, u, v):
+        b, t, l, r = [profile(edge, s) for edge, s in zip(self.edges, (u, u, v, v))]
+        x, y = np.asarray(u)[..., None], np.asarray(v)[..., None]
+        a, c, d, e = self.ends
+        bilinear = ((1 - x) * a + x * c) * (1 - y) + ((1 - x) * d + x * e) * y
+        return b * (1 - y) + t * y + l * (1 - x) + r * x - bilinear
+
+
 def patch(bottom, top, left, right, u=16, v=16):
     """Coons patch through four piecewise cubic boundary curves."""
     integer(u, 1, 1024)
     integer(v, 1, 1024)
-
-    def resample(edge, count):
-        e = points(edge, minimum=2)
-        t = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(e, axis=0), axis=1))]
-        return profile(np.column_stack([t, e]), np.linspace(0, t[-1], count + 1))
-
-    b, t = resample(bottom, u), resample(top, u)
-    l, r = resample(left, v), resample(right, v)
-    ends = [b[0], b[-1], t[0], t[-1]]
-    if not np.allclose(ends, [l[0], r[0], l[-1], r[-1]], rtol=0, atol=1.0e-8):
-        raise ValueError("Corners disagree. Both rows run left to right, columns bottom to top.")
-    x = np.linspace(0, 1, u + 1)[None, :, None]
-    y = np.linspace(0, 1, v + 1)[:, None, None]
-    bilinear = ((1 - x) * b[0] + x * b[-1]) * (1 - y) + ((1 - x) * t[0] + x * t[-1]) * y
-    p = b * (1 - y) + t * y + l[:, None] * (1 - x) + r[:, None] * x - bilinear
+    surface = Coons(bottom, top, left, right)
+    p = surface(np.linspace(0, 1, u + 1)[None, :], np.linspace(0, 1, v + 1)[:, None])
     return p.reshape(-1, 3), quads(np.arange(p.size // 3).reshape(v + 1, u + 1)).tolist()
 
 
