@@ -646,7 +646,8 @@ def dispatch(verb, args, scope, area=None):
     if verb in NAMED:
         return named(verb, args)
     if verb == "help":
-        return {"python": "blender.exe script.py [args ...]",
+        binary = "blender.exe" if sys.platform == "win32" else "./blender"
+        return {"python": f"{binary} script.py [args ...]",
                 "standalone": "probe file.blend",
                 "modelling": ["shape guide {}", "shape help", "human help"],
                 "cycles": "auto (default), scene (manual), cpu, optix, cuda, hip, metal, oneapi",

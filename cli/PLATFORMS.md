@@ -29,7 +29,13 @@ cd BlenderCLI-v0.4.0-macos-arm64
 codesign --verify --deep --strict BlenderCLI.app
 ```
 
-The Metal drawing context supports headless EEVEE and Workbench rendering. The runner's paravirtual GPU stalled when running Cycles. Automatic mode skips those Metal devices and can use the CPU. Explicit `cycles metal` still requests Metal and may stall in such a VM. Cycles on a physical Apple GPU remains unverified.
+The Metal drawing context supports headless EEVEE and Workbench rendering. The runner's paravirtual GPU stalled when running Cycles. Automatic mode skips those Metal devices and can use the CPU. Explicit `cycles metal` still requests Metal and may stall in such a VM. On a physical Apple M3 Max (40 GPU cores, macOS 27.3), a native build of `d24dec07` rendered the car preview with both `cycles metal` and `cycles auto`. Both reported Metal and produced 960 × 600 PNGs.
+
+To check the GPU on a physical Mac, run the following from an extracted package. The first render may need to compile shaders. Check that the render reply reports `METAL` and names your GPU.
+
+```sh
+./blender run examples/car.py cycles metal preview out/metal.png
+```
 
 ### Verify the command line
 
