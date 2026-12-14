@@ -92,7 +92,9 @@ python3 -m unittest discover -v -s checks -p 'test_*.py'
 
 ### Apple Silicon
 
-The build enables Metal. Stage a fresh copy so the packaging script can rename the app, install the CLI icon and launcher, remove document associations and apply the ad hoc signature without changing your build tree. Supply a numeric version as the last argument.
+The build enables Metal. On macOS the test suite defaults to the executable inside the unmodified build's `Blender.app` in the install directory. Set `BLENDERCLI_EXE` to test the staged launcher instead. The macOS runtime test checks the architecture and bundled Python paths with a clean environment. The bundled Python interpreter disables bytecode writes so imports preserve the package signature. The runtime test rechecks that signature after launching the staged app. The first Metal render can take several minutes to compile shaders.
+
+Stage a fresh copy so the packaging script can rename the app, install the CLI icon and launcher, remove document associations and apply the ad hoc signature without changing your build tree. Supply a numeric version as the last argument.
 
 ```sh
 stage=$(mktemp -d)

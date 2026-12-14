@@ -5,15 +5,22 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-EXE = Path(os.environ.get("BLENDERCLI_EXE", ROOT / "install/blender.exe")).resolve()
+DEFAULT_EXE = ROOT / "install/blender.exe"
+if sys.platform == "darwin":
+    install = Path(os.environ.get("BLENDERCLI_INSTALL_DIR", ROOT / "out/install-macos_arm64"))
+    DEFAULT_EXE = install / "Blender.app/Contents/MacOS/Blender"
+EXE = Path(os.environ.get("BLENDERCLI_EXE", DEFAULT_EXE)).resolve()
 
 
 def call(*argv, stdin=None, status=0):
-    p = subprocess.run([EXE, *argv], input=stdin, cwd=ROOT, capture_output=True, timeout=120)
+    # Initial Metal shader compilation can take several minutes on physical Macs.
+    timeout = 600 if sys.platform == "darwin" else 120
+    p = subprocess.run([EXE, *argv], input=stdin, cwd=ROOT, capture_output=True, timeout=timeout)
     if p.returncode != status:
         raise AssertionError((p.returncode, argv, p.stdout[-1200:], p.stderr[-1600:]))
     return p
