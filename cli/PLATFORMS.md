@@ -61,7 +61,16 @@ sudo apt-get install build-essential git git-lfs clang-18 lld-18 libomp-18-dev c
 export CC=clang-18 CXX=clang++-18
 ```
 
-Fetch only the platform libraries for this host. Start in the checkout. The Git submodule pins choose the matching revisions. If you already have those libraries, point `BLENDERCLI_LIBDIR` at the prepared directory and skip the submodule commands.
+For a Git checkout, pass `--prepare` as the first argument to fetch the required data and pinned host libraries before building. Omit it for subsequent offline builds. To put the SDK, intermediate files, compiler temporary files and install on a separate drive, set an absolute work directory first.
+
+```sh
+export BLENDERCLI_WORK_DIR="/Volumes/MySSD/BlenderCLI"
+bash cli/build-unix.sh --prepare
+```
+
+The work directory contains `lib-$platform`, `build-$platform` and `install-$platform` (for example, `install-macos_arm64`). Explicit `BLENDERCLI_LIBDIR`, `BLENDERCLI_BUILD_DIR` and `BLENDERCLI_INSTALL_DIR` take precedence. A mismatched external SDK stops preparation. Choose a fresh directory to keep the previous SDK available. Source assets still live in the checkout.
+
+For manual preparation, fetch only the platform libraries for this host. Start in the checkout. The Git submodule pins choose the matching revisions. If you already have those libraries, point `BLENDERCLI_LIBDIR` at the prepared directory and skip the submodule commands.
 
 ```sh
 case "$(uname -s)-$(uname -m)" in
@@ -92,7 +101,7 @@ bash cli/build-unix.sh -DWITH_LINKER_MOLD=OFF -DWITH_LINKER_LLD=ON \
 For either Linux profile, test the installed executable.
 
 ```sh
-export BLENDERCLI_EXE="${BLENDERCLI_INSTALL_DIR:-$PWD/out/install-linux_x64}/blender"
+export BLENDERCLI_EXE="${BLENDERCLI_INSTALL_DIR:-${BLENDERCLI_WORK_DIR:-$PWD/out}/install-linux_x64}/blender"
 python3 -m unittest discover -v -s checks -p 'test_*.py'
 ```
 
@@ -104,7 +113,7 @@ Stage a fresh copy so the packaging script can rename the app, install the CLI i
 
 ```sh
 stage=$(mktemp -d)
-cp -R "${BLENDERCLI_INSTALL_DIR:-$PWD/out/install-macos_arm64}/Blender.app" "$stage/"
+cp -R "${BLENDERCLI_INSTALL_DIR:-${BLENDERCLI_WORK_DIR:-$PWD/out}/install-macos_arm64}/Blender.app" "$stage/"
 bash cli/package-macos.sh "$stage" cli/BlenderCLI.png 0.4.0
 export BLENDERCLI_EXE="$stage/blender"
 python3 -m unittest discover -v -s checks -p 'test_*.py'
