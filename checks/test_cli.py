@@ -43,7 +43,12 @@ class Commands(unittest.TestCase):
 
     def test_registered_shapes(self):
         ops = invoke("help")[0]["result"]["operator_shapes"]
-        for name in ("torus", "circle", "bezier_curve", "nurbs_surface", "quad_sphere"):
+        if EXE == ROOT / "cli/blender-app.sh":
+            available = invoke("eval", "'primitive_quad_sphere_add' in dir(bpy.ops.mesh)")
+            self.assertEqual("quad_sphere" in ops, available[0]["result"])
+        else:
+            self.assertIn("quad_sphere", ops)
+        for name in ("torus", "circle", "bezier_curve", "nurbs_surface"):
             self.assertIn(name, ops)
         args = [v for k in ops for v in ("add", k, k, "{}")]
         results = invoke("add", "cube", "Keep", "{}", "select", "Keep", *args,
@@ -158,6 +163,21 @@ assert all(v.value for v in mesh.attributes['sharp_face'].data)
             b'{"cmd":"get","args":["scene.render.engine"]}\n'))
         self.assertFalse(failed["ok"])
         self.assertEqual(current["result"], "BLENDER_EEVEE")
+
+    def test_legacy_cycles_devices(self):
+        code = """
+import _bl_cli
+from types import SimpleNamespace
+devices = [("CPU", "CPU", "cpu", False, False, True, False, True),
+           ("VM", "METAL", "METAL_Paravirtual", False, True, True, False, True),
+           ("GPU", "METAL", "gpu", False, True, False, False, True)]
+prefs = SimpleNamespace(get_device_types=lambda ctx: [("METAL",)],
+                        get_device_list=lambda backend: devices)
+"""
+        lines = invoke("exec", code, "eval", "_bl_cli._detect_device(prefs, 'AUTO')",
+                       "eval", "_bl_cli._detect_device(prefs, 'METAL')")
+        self.assertEqual(lines[1]["result"], ["METAL", ["gpu"], ["GPU"], False])
+        self.assertEqual(lines[2]["result"][1], ["METAL_Paravirtual", "gpu"])
 
     def test_cycles_auto_fallback(self):
         # Simulate an installed driver with no compatible GPUs. The second
