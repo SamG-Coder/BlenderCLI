@@ -20,7 +20,7 @@ WSL2 selected CUDA on the tested RTX 5080. The WSL driver did not provide a usab
 
 ### macOS on Apple Silicon
 
-The package targets macOS 13 or newer. The [native release run](https://github.com/SamG-Coder/BlenderCLI/actions/runs/49074306162) used macOS 26. The app is ad hoc signed, without Developer ID signing or notarization. macOS may block launching downloaded code. Keep the app and launcher together.
+The package targets macOS 13 or newer. The [native release run](https://github.com/SamG-Coder/BlenderCLI/actions/runs/49074306162) used macOS 26. The app is ad hoc signed, without Developer ID signing or notarization. macOS may block launching downloaded code. Keep the app and launcher together. To put the command on your PATH, you can link to the launcher from another directory. For example, from the extracted directory, run `ln -s "$PWD/blender" "$HOME/.local/bin/blendercli"` if that directory already exists and is on PATH.
 
 ```sh
 shasum -a 256 BlenderCLI-v0.4.0-macos-arm64.tar.xz

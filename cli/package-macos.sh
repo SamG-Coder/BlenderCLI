@@ -61,7 +61,15 @@ codesign -dv "$app" 2>&1 | grep 'Identifier=io.github.samg-coder.BlenderCLI'
 cat > "$root/blender" <<'SH'
 #!/bin/sh
 set -eu
-base=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+launcher=$0
+while [ -L "$launcher" ]; do
+  target=$(readlink "$launcher")
+  case "$target" in
+    /*) launcher=$target ;;
+    *) launcher=$(dirname "$launcher")/$target ;;
+  esac
+done
+base=$(CDPATH= cd -- "$(dirname -- "$launcher")" && pwd -P)
 exec "$base/BlenderCLI.app/Contents/MacOS/Blender" "$@"
 SH
 chmod 755 "$root/blender"
