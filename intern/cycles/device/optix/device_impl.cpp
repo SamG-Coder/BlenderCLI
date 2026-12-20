@@ -1479,11 +1479,11 @@ void OptiXDevice::build_bvh(BVH *bvh, Progress &progress, bool refit)
   if (!bvh->params.top_level) {
     assert(bvh->objects.size() == 1 && bvh->geometry.size() == 1);
 
-    /* Refit is only possible in viewport for now (because AS is built with
-     * OPTIX_BUILD_FLAG_ALLOW_UPDATE only there, see above). */
+    /* Only update structures originally built with OPTIX_BUILD_FLAG_ALLOW_UPDATE. */
     OptixBuildOperation operation = OPTIX_BUILD_OPERATION_BUILD;
     if (refit && !use_fast_trace_bvh) {
       assert(bvh_optix->traversable_handle != 0);
+      LOG_DEBUG << "OptiX BLAS refit";
       operation = OPTIX_BUILD_OPERATION_UPDATE;
     }
     else {

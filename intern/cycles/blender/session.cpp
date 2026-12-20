@@ -114,12 +114,30 @@ BlenderSession::~BlenderSession()
   free_session();
 }
 
+/* Background animation can keep an updateable OptiX BLAS across frame changes.
+ * Keep the usual path for mixed devices, motion blur, previews and non-persistent renders. */
+static void configure_animation_bvh(SceneParams &params,
+                                    const SessionParams &session,
+                                    const blender::Scene &scene,
+                                    const bool preview)
+{
+  const char *mode = getenv("BLENDERCLI_ANIMATION");
+  if ((!mode || string(mode) == "1") && session.background && !preview &&
+      session.device.type == DEVICE_OPTIX &&
+      (scene.r.mode & blender::R_PERSISTENT_DATA) && !(scene.r.mode & blender::R_MBLUR))
+  {
+    params.bvh_type = BVH_TYPE_DYNAMIC;
+  }
+}
+
 void BlenderSession::create_session()
 {
   const SessionParams session_params = BlenderSync::get_session_params(
       b_engine, b_userpref, *b_scene, background, pixelsize);
-  const SceneParams scene_params = BlenderSync::get_scene_params(
+  SceneParams scene_params = BlenderSync::get_scene_params(
       b_userpref, *b_data, *b_scene, background, use_developer_ui);
+  configure_animation_bvh(
+      scene_params, session_params, *b_scene, (b_engine.flag & blender::RE_ENGINE_PREVIEW) != 0);
 
   /* reset status/progress */
   last_status = "";
@@ -204,8 +222,10 @@ void BlenderSession::reset_session(blender::Main &b_data, blender::Depsgraph &b_
 
   const SessionParams session_params = BlenderSync::get_session_params(
       b_engine, b_userpref, *b_scene, background, pixelsize);
-  const SceneParams scene_params = BlenderSync::get_scene_params(
+  SceneParams scene_params = BlenderSync::get_scene_params(
       b_userpref, b_data, *b_scene, background, use_developer_ui);
+  configure_animation_bvh(
+      scene_params, session_params, *b_scene, (b_engine.flag & blender::RE_ENGINE_PREVIEW) != 0);
 
   if (scene->params.modified(scene_params) || session->params.modified(session_params) ||
       (this->b_render->mode & blender::R_PERSISTENT_DATA) == 0)
@@ -390,6 +410,7 @@ void BlenderSession::render(blender::Depsgraph &b_depsgraph_)
     }
 
     /* update scene */
+    const double sync_start = time_dt();
     sync->sync_camera(*b_render, width, height, b_rview_name.c_str());
     sync->sync_data(*b_render,
                     *b_depsgraph,
@@ -400,6 +421,7 @@ void BlenderSession::render(blender::Depsgraph &b_depsgraph_)
                     height,
                     session_params.denoise_device);
 
+    const double sync_seconds = time_dt() - sync_start;
     /* At the moment we only free if we are not doing multi-view
      * (or if we are rendering the last view). See #58142/D4239 for discussion.
      */
@@ -443,8 +465,18 @@ void BlenderSession::render(blender::Depsgraph &b_depsgraph_)
       scene->enable_update_stats();
     }
 
+    const double render_start = time_dt();
     session->start();
     session->wait();
+    if (getenv("BLENDERCLI_RENDER_TRACE")) {
+      fprintf(stderr,
+              "CLI_CYCLES frame=%d dynamic=%d device=%s sync_ms=%.3f session_ms=%.3f\n",
+              b_scene->r.cfra,
+              int(scene->params.bvh_type == BVH_TYPE_DYNAMIC),
+              session_params.device.description.c_str(),
+              1000.0 * sync_seconds,
+              1000.0 * (time_dt() - render_start));
+    }
 
     if ((b_engine.flag & blender::RE_ENGINE_PREVIEW) == 0 && background && print_render_stats) {
       RenderStats stats;
@@ -776,8 +808,10 @@ void BlenderSession::synchronize(blender::Depsgraph &b_depsgraph_)
   /* on session/scene parameter changes, we recreate session entirely */
   const SessionParams session_params = BlenderSync::get_session_params(
       b_engine, b_userpref, *b_scene, background, pixelsize);
-  const SceneParams scene_params = BlenderSync::get_scene_params(
+  SceneParams scene_params = BlenderSync::get_scene_params(
       b_userpref, *b_data, *b_scene, background, use_developer_ui);
+  configure_animation_bvh(
+      scene_params, session_params, *b_scene, (b_engine.flag & blender::RE_ENGINE_PREVIEW) != 0);
 
   if (session->params.modified(session_params) || scene->params.modified(scene_params)) {
     free_session();

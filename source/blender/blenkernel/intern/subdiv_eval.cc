@@ -6,6 +6,9 @@
  * \ingroup bke
  */
 
+#include <cstdio>
+#include <cstdlib>
+
 #include "BKE_attribute.hh"
 #include "BKE_subdiv_eval.hh"
 
@@ -222,6 +225,16 @@ bool eval_begin_from_mesh(Subdiv *subdiv,
 #ifdef WITH_OPENSUBDIV
   OpenSubdiv_EvaluatorSettings settings = {0};
   get_mesh_evaluator_settings(&settings, mesh);
+  /* Observe descriptor reuse without retaining evaluated meshes between graph updates. */
+  static const bool trace = std::getenv("BLENDERCLI_SUBDIV_TRACE") != nullptr;
+  if (trace) {
+    fprintf(stderr,
+            "CLI_SUBDIV cached=%d adaptive=%d level=%d faces=%d\n",
+            int(subdiv->evaluator != nullptr),
+            int(subdiv->settings.is_adaptive),
+            subdiv->settings.level,
+            mesh->faces_num);
+  }
   if (!eval_begin(subdiv, evaluator_type, evaluator_cache, &settings)) {
     return false;
   }

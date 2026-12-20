@@ -1081,11 +1081,27 @@ void BlenderSync::sync_mesh(BObjectInfo &b_ob_info, Mesh *mesh)
 
   /* update original sockets */
 
+  /* clear_non_sockets() marks every socket dirty. Compare the original connectivity
+   * before that happens. Counts alone miss flips and index reordering. Keep existing
+   * rebuild requests (including primitive offset changes) authoritative. */
+  const bool stable_triangles = scene->params.background &&
+                                scene->params.bvh_type == BVH_TYPE_DYNAMIC && mesh->bvh &&
+                                !mesh->need_update_rebuild && !mesh->has_volume &&
+                                mesh->get_subdivision_type() == Mesh::SUBDIVISION_NONE &&
+                                new_mesh.get_subdivision_type() == Mesh::SUBDIVISION_NONE &&
+                                mesh->num_verts() == new_mesh.num_verts() &&
+                                mesh->num_triangles() != 0 &&
+                                !mesh->has_motion_blur() && !new_mesh.has_motion_blur() &&
+                                !mesh->has_true_displacement() && !new_mesh.has_true_displacement() &&
+                                mesh->get_triangles() == new_mesh.get_triangles();
   mesh->clear_non_sockets();
 
   for (const SocketType &socket : new_mesh.type->inputs) {
     /* Those sockets are updated in sync_object, so do not modify them. */
     if (socket.name == "use_motion_blur" || socket.name == "used_shaders") {
+      continue;
+    }
+    if (stable_triangles && &socket == mesh->get_triangles_socket()) {
       continue;
     }
     mesh->set_value(socket, new_mesh, socket);
@@ -1103,7 +1119,7 @@ void BlenderSync::sync_mesh(BObjectInfo &b_ob_info, Mesh *mesh)
                        (mesh->subd_start_corner_is_modified()) ||
                        (mesh->subd_face_corners_is_modified());
 
-  mesh->tag_update(scene, rebuild);
+  mesh->tag_update(scene, rebuild && !stable_triangles);
 }
 
 void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh *mesh, const int motion_step)
