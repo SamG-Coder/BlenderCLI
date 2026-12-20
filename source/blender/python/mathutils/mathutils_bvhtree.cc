@@ -11,6 +11,8 @@
 
 #include <Python.h>
 
+#include <algorithm>
+
 #include "MEM_guardedalloc.h"
 
 #include "BLI_kdopbvh.hh"
@@ -1309,7 +1311,60 @@ static PyObject *C_BVHTree_FromObject(PyObject * /*cls*/, PyObject *args, PyObje
 #  endif
 #endif
 
+/* Narrow audit API. Triangle indices must correspond exactly to face indices.
+ * Skip triangles sharing a vertex before the expensive intersection test. */
+static bool py_bvhtree_nonadjacent_cb(void *userdata, int a, int b, int thread)
+{
+  auto *data = static_cast<PyBVHTree_OverlapData *>(userdata);
+  const PyBVHTree *tree = data->tree_pair[0];
+  const uint *tri_a = tree->tris[a], *tri_b = tree->tris[b];
+  if (ELEM(tri_a[0], UNPACK3(tri_b)) || ELEM(tri_a[1], UNPACK3(tri_b)) ||
+      ELEM(tri_a[2], UNPACK3(tri_b))) {
+    return false;
+  }
+  return py_bvhtree_overlap_cb(userdata, std::min(a, b), std::max(a, b), thread);
+}
+
+static PyObject *py_bvhtree_nonadjacent(PyBVHTree *self, PyObject * /*unused*/)
+{
+  if (self->orig_index) {
+    for (uint i = 0; i < self->tris_len; ++i) {
+      if (self->orig_index[i] != int(i)) {
+        PyErr_SetString(PyExc_ValueError, "Expected a triangle mesh with identity face mapping");
+        return nullptr;
+      }
+    }
+  }
+  if (!self->tree || self->tris_len < 2) {
+    return PyList_New(0);
+  }
+  PyBVHTree_OverlapData data = {{self, self}, self->epsilon};
+  uint count = 0;
+  BVHTreeOverlap *hits = BLI_bvhtree_overlap_self(
+      self->tree, &count, py_bvhtree_nonadjacent_cb, &data);
+  PyObject *result = PyList_New(count);
+  if (result) {
+    for (uint i = 0; i < count; ++i) {
+      const int a = hits[i].indexA, b = hits[i].indexB;
+      PyObject *item = Py_BuildValue("(ii)", std::min(a, b), std::max(a, b));
+      if (!item) {
+        Py_CLEAR(result);
+        break;
+      }
+      PyList_SET_ITEM(result, i, item);
+    }
+  }
+  if (hits) {
+    MEM_delete(hits);
+  }
+  return result;
+}
+
 static PyMethodDef py_bvhtree_methods[] = {
+    {"overlap_nonadjacent",
+     reinterpret_cast<PyCFunction>(py_bvhtree_nonadjacent),
+     METH_NOARGS,
+     "Return intersecting triangle pairs (low, high), excluding shared vertices."},
     {"ray_cast",
      reinterpret_cast<PyCFunction>(py_bvhtree_ray_cast),
      METH_VARARGS,

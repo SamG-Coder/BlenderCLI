@@ -13,6 +13,19 @@ The script runs as `__main__` in an empty scene with Blender's embedded Python. 
 
 Python `print()` writes directly to stdout. Blender logs and tracebacks go to stderr. A missing file exits with code 2, an uncaught exception exits with code 1 and `sys.exit(n)` returns the requested integer status.
 
+## Privacy blur
+
+Use a copy of a single-view-layer Cycles scene without an existing compositor. Mark a region with a Boolean point attribute or supply a box in the mesh's undeformed local coordinates. BlenderCLI removes the marked points from the evaluated mesh, adds an opaque replacement box that follows their deformed bounds, and feathers the area with a Gaussian compositor blur. The viewport shows the replacement. Render the scene to see the blur.
+
+```powershell
+& $b open input.blend cycles cpu privacy-blur Body '{"attribute":"Private","radius":48,"padding":0.02}' save preview.blend render preview.png
+& $b open input.blend cycles cpu privacy-blur Body '{"bounds":[-1,-1,0,1,1,1]}' render preview.png
+```
+
+Set $b to the BlenderCLI executable. The bounds order is minimum X, Y, Z followed by maximum X, Y, Z. Padding expands each side in local units. Radius defaults to 48 pixels and accepts integers from 1 to 256. From a script, call `bl_privacy.apply("Body", attribute="Private", radius=48, padding=0.02)`. For a command stream, use `{"cmd":"privacy-blur","args":["Body",{"attribute":"Private"}]}`.
+
+The command checks the current frame. Use stable topology with the region preserved through every upstream modifier. There is no automatic detection of sensitive content. Other objects, copies, reflections, other scenes, or an animated change to the modifier stack may reveal unprotected areas. Inspect the rendered sequence. The editable file retains its original data. Share only verified flattened renders.
+
 ## Command chains and streams
 
 ```powershell

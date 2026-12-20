@@ -48,3 +48,21 @@ with bl_animation.render_batches() as plan:
 Batching runs inside this context only. Automatic selection skips object index and object cryptomatte passes and screens for common object-dependent shader inputs. An explicit list overrides these automatic exclusions. The helper skips unsupported stacks and checks collection, transform, rig, modifier settings and attribute signatures. Use explicit objects whose shading and behaviour are independent of object identity. Generated coordinates, object info, random values, object masks, light linking, per-object passes, custom drivers and external references may change under joining. Avoid these objects. Do not edit, save, undo, swap scenes or reload files inside the context. Temporary copies cost memory and preparation time. Use the native refit switch alone if these tradeoffs are unacceptable.
 
 Run the unittest discovery command in AGENTS.md against the installed binary with BLENDERCLI_EXE set to its absolute path. Set BLENDERCLI_TEST_OPTIX=1 on supported hardware for the deformation, connectivity and motion-blur regression test.
+
+## Check an evaluated triangle mesh
+
+BlenderCLI v0.5.0 adds an optional self-intersection query. Build the tree after setting the frame so the query includes evaluated modifiers. Use an all-triangle mesh with one triangle per face in face order.
+
+```python
+import bpy
+from mathutils.bvhtree import BVHTree
+
+obj = bpy.context.active_object
+graph = bpy.context.evaluated_depsgraph_get()
+tree = BVHTree.FromObject(obj, graph)
+pairs = sorted(tree.overlap_nonadjacent())
+```
+
+Each intersecting pair appears once with the lower index first. Triangles sharing even one vertex are excluded. Nonidentity triangle-to-face mappings raise ValueError. This query checks a snapshot and can miss contact between frames. Keep using `overlap(other_tree)` for different objects or when shared-vertex contact matters.
+
+For repeated checks, `FromObject` avoids converting all vertices and faces to Python lists. A separate playback file can also save memory when large hidden meshes have no dependencies on the visible result. Preserve the complete source, check drivers and modifiers, and compare the evaluated geometry before using a reduced file. BlenderCLI does not remove hidden meshes automatically.
