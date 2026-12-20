@@ -1059,7 +1059,8 @@ static bool modifier_apply_obdata(ReportList *reports,
                                   Scene *scene,
                                   Object *ob,
                                   ModifierData *md_eval,
-                                  const bool do_all_keyframes)
+                                  const bool do_all_keyframes,
+                                  const bool reuse_evaluated_boolean)
 {
   const ModifierTypeInfo *mti = BKE_modifier_get_info(md_eval->type);
 
@@ -1091,16 +1092,35 @@ static bool modifier_apply_obdata(ReportList *reports,
       }
     }
     else {
-      Mesh *mesh_applied = create_applied_mesh_for_modifier(
-          depsgraph,
-          DEG_get_evaluated_scene(depsgraph),
-          DEG_get_evaluated(depsgraph, ob),
-          md_eval,
-          /* It's important not to apply virtual modifiers (e.g. shape-keys) because they're kept,
-           * causing them to be applied twice, see: #97758. */
-          false,
-          true,
-          reports);
+      Mesh *mesh_applied = nullptr;
+      /* The operator already evaluated the dependency graph. A single visible Boolean
+       * on a plain mesh can reuse its result without applying the stack a second time.
+       * Localize a copy so applying never transfers ownership of graph data. */
+      if (reuse_evaluated_boolean && md_eval->type == eModifierType_Boolean && !md_eval->error &&
+          !md_eval->prev && !md_eval->next && !ob->parent && ob->mode == OB_MODE_OBJECT &&
+          !mesh->key && (ob->visibility_flag & OB_HIDE_VIEWPORT) == 0)
+      {
+        Object *evaluated = DEG_get_evaluated(depsgraph, ob);
+        Mesh *result = BKE_object_get_evaluated_mesh(evaluated);
+        if (result && evaluated->runtime->data_orig &&
+            &result->id != evaluated->runtime->data_orig)
+        {
+          mesh_applied = reinterpret_cast<Mesh *>(
+              BKE_id_copy_ex(nullptr, &result->id, nullptr, LIB_ID_COPY_LOCALIZE));
+        }
+      }
+      if (!mesh_applied) {
+        mesh_applied = create_applied_mesh_for_modifier(
+            depsgraph,
+            DEG_get_evaluated_scene(depsgraph),
+            DEG_get_evaluated(depsgraph, ob),
+            md_eval,
+            /* It's important not to apply virtual modifiers (e.g. shape-keys) because they're
+             * kept, causing them to be applied twice, see: #97758. */
+            false,
+            true,
+            reports);
+      }
       if (!mesh_applied) {
         return false;
       }
@@ -1262,15 +1282,16 @@ static bool modifier_apply_obdata(ReportList *reports,
   return true;
 }
 
-bool modifier_apply(Main *bmain,
-                    ReportList *reports,
-                    Depsgraph *depsgraph,
-                    Scene *scene,
-                    Object *ob,
-                    ModifierData *md,
-                    int mode,
-                    bool keep_modifier,
-                    const bool do_all_keyframes)
+static bool modifier_apply_impl(Main *bmain,
+                                ReportList *reports,
+                                Depsgraph *depsgraph,
+                                Scene *scene,
+                                Object *ob,
+                                ModifierData *md,
+                                int mode,
+                                bool keep_modifier,
+                                const bool do_all_keyframes,
+                                const bool reuse_evaluated_boolean)
 {
   if (BKE_object_is_in_editmode(ob)) {
     BKE_report(reports, RPT_ERROR, "Modifiers cannot be applied in edit mode");
@@ -1333,8 +1354,14 @@ bool modifier_apply(Main *bmain,
     did_apply = modifier_apply_shape(bmain, reports, apply_depsgraph, scene, ob, md_eval);
   }
   else {
-    did_apply = modifier_apply_obdata(
-        reports, apply_depsgraph, scene, ob, md_eval, do_all_keyframes);
+    did_apply = modifier_apply_obdata(reports,
+                                      apply_depsgraph,
+                                      scene,
+                                      ob,
+                                      md_eval,
+                                      do_all_keyframes,
+                                      reuse_evaluated_boolean && !local_depsgraph &&
+                                          !keep_modifier);
   }
 
   if (did_apply) {
@@ -1350,6 +1377,20 @@ bool modifier_apply(Main *bmain,
   }
 
   return true;
+}
+
+bool modifier_apply(Main *bmain,
+                    ReportList *reports,
+                    Depsgraph *depsgraph,
+                    Scene *scene,
+                    Object *ob,
+                    ModifierData *md,
+                    int mode,
+                    bool keep_modifier,
+                    const bool do_all_keyframes)
+{
+  return modifier_apply_impl(
+      bmain, reports, depsgraph, scene, ob, md, mode, keep_modifier, do_all_keyframes, false);
 }
 
 bool modifier_copy(
@@ -2043,15 +2084,18 @@ static wmOperatorStatus modifier_apply_exec_ex(bContext *C,
       DEG_relations_tag_update(bmain);
     }
 
-    if (!modifier_apply(bmain,
-                        op->reports,
-                        depsgraph,
-                        scene,
-                        ob,
-                        md,
-                        apply_as,
-                        keep_modifier,
-                        do_all_keyframes))
+    if (!modifier_apply_impl(bmain,
+                             op->reports,
+                             depsgraph,
+                             scene,
+                             ob,
+                             md,
+                             apply_as,
+                             keep_modifier,
+                             do_all_keyframes,
+                             apply_as == MODIFIER_APPLY_DATA && objects.size() == 1 &&
+                                 !do_single_user &&
+                                 RNA_boolean_get(op->ptr, "reuse_evaluated_boolean")))
     {
       continue;
     }
@@ -2133,6 +2177,12 @@ void OBJECT_OT_modifier_apply(wmOperatorType *ot)
   edit_modifier_report_property(ot);
 
   rna::StructBuilder srna = ot->srna;
+  srna.add_bool("reuse_evaluated_boolean")
+      .label("Reuse Evaluated Boolean")
+      .description("Reuse the evaluated mesh when applying a single visible Boolean modifier")
+      .default_value(false)
+      .hidden()
+      .skip_save();
   srna.add_bool("merge_customdata")
       .label("Merge UVs")
       .description(

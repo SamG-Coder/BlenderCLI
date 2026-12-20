@@ -62,6 +62,21 @@ Use [the shape command guide](SHAPES.md) for lofts, patches, tangent guides, lan
 & $b human head '{"seed":4}' shape audit '{"name":"Head","intersections":true}' save out/head.blend
 ```
 
+### Applying a single Boolean
+
+When the active mesh has one visible Boolean modifier, BlenderCLI can reuse
+the result already computed by the dependency graph. To opt in from Python,
+pass the modifier name on the active object.
+
+```python
+bpy.ops.object.modifier_apply(modifier="Hole", reuse_evaluated_boolean=True)
+```
+
+The option defaults to false and leaves the selected Boolean solver unchanged.
+It requires a native build with this operator option. Modifier stacks, parented
+objects, hidden modifiers and multi-object applications use the regular path.
+The operator copies the evaluated result before changing the original mesh.
+
 ## Curves, surfaces and fillets
 
 `help` lists direct shape defaults under `shapes` and maps additional names to registered Blender operators under `operator_shapes`. For operator shapes, use `describe` to find options and pass them inside `shape`. Use Object Mode for named creation. The CLI restores the previous active object and selection. For intentional changes to an edit mesh, use `op`.
