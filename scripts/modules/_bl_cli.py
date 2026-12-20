@@ -21,6 +21,7 @@ VERBS = {
     "select": "name", "get": "rna_path", "set": "rna_path json",
     "ops": "filter", "describe": "operator", "op": "operator json",
     "import": "file", "export": "file", "render": "file", "cycles": "backend",
+    "privacy-blur": "name json",
     "preview": "file.png", "checkpoint": "label", "undo": "", "redo": "",
     "run": "script.py", "eval": "expression", "exec": "code", "script": "code",
 }
@@ -696,6 +697,9 @@ def dispatch(verb, args, scope, area=None):
         scope.update(bpy=bpy, __name__="__main__")
         return status
     value = args[0]
+    if verb == "privacy-blur":
+        from bl_privacy import apply
+        return apply(value, **args[1])
     if verb == "preview":
         return preview(value)
     if verb == "cycles":

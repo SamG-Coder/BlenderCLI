@@ -19,6 +19,10 @@ $b = if ($env:BLENDERCLI_EXE) { $env:BLENDERCLI_EXE }
 
 If the executable is missing, see [setup and builds](README.md). Run only trusted scripts. For an existing scene, read `open` and its optional `subdivision_warnings` before requesting evaluated geometry. Use `inspect` for bounds and the scene inventory.
 
+## Requested privacy blur
+
+For a requested tracking blur, use [privacy-blur](cli/README.md#privacy-blur) on a separate preview scene. Check the marked mesh and coverage across poses and cameras, then inspect the rendered output. Editable files retain the underlying mesh.
+
 ## Default animation workflow
 
 Use the installed BlenderCLI build and keep the entire sequence in one process. Use persistent Cycles data and OptiX where available. Leave BLENDERCLI_ANIMATION unset for the native refit default. Use 0 only for diagnostics or an explicit compatibility run. Preserve authored image quality.
