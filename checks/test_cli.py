@@ -37,6 +37,52 @@ def invoke(*args, stdin=None, status=0):
 
 
 class Commands(unittest.TestCase):
+    def test_reuse_evaluated_boolean(self):
+        source = """
+import bpy
+
+
+def apply_case(case, solver, reuse):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.mesh.primitive_cube_add()
+    target = bpy.context.object
+    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=0.4, depth=4)
+    tool = bpy.context.object
+    bpy.context.view_layer.objects.active = target
+    if case == "parent":
+        parent = bpy.data.objects.new("Parent", None)
+        bpy.context.collection.objects.link(parent)
+        target.parent = parent
+    mod = target.modifiers.new("Hole", "BOOLEAN")
+    mod.solver = solver
+    mod.object = tool
+    if case == "hidden":
+        mod.show_viewport = False
+    if case == "stack":
+        target.modifiers.new("Keep", "BEVEL")
+    options = {} if reuse is None else {"reuse_evaluated_boolean": reuse}
+    status = bpy.ops.object.modifier_apply(modifier=mod.name, **options)
+    assert status == {"FINISHED"}
+    assert len(target.modifiers) == int(case == "stack")
+    mesh = target.data
+    assert len(mesh.vertices) > 8 and not mesh.validate()
+    vertices = sorted(tuple(round(x, 5) for x in v.co) for v in mesh.vertices)
+    return vertices, len(mesh.polygons), len(mesh.uv_layers)
+
+
+for solver in ("EXACT", "MANIFOLD"):
+    for case in ("single", "stack", "hidden", "parent"):
+        expected = apply_case(case, solver, None)
+        for reuse in (False, True):
+            assert apply_case(case, solver, reuse) == expected, (case, solver, reuse)
+print("Boolean comparisons passed")
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "boolean.py"
+            script.write_text(source, encoding="utf-8")
+            self.assertIn(b"Boolean comparisons passed", call(str(script)).stdout)
+
+
     def test_help_uses_platform_command(self):
         binary = "blender.exe" if os.name == "nt" else "./blender"
         self.assertEqual(invoke("help")[0]["result"]["python"], f"{binary} script.py [args ...]")
