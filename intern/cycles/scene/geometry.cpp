@@ -1132,19 +1132,29 @@ void GeometryManager::device_update(Device *device,
       }
     });
 
-    size_t i = 0;
+    const double build_start = time_dt();
+    size_t refit_candidates = 0;
     size_t num_bvh = 0;
     for (Geometry *geom : scene->geometry) {
       if (geom->is_modified() || geom->need_update_bvh_for_offset) {
         need_update_scene_bvh = true;
 
         if (geom->need_build_bvh(bvh_layout)) {
-          i++;
           num_bvh++;
+          if (geom->bvh && !geom->need_update_rebuild &&
+              scene->params.bvh_type == BVH_TYPE_DYNAMIC)
+          {
+            refit_candidates++;
+          }
         }
-
-        /* Note the use of #bvh_task_pool_, see its definition for details. */
-        bvh_task_pool_.push([geom, device, dscene, scene, &progress, i, &num_bvh] {
+      }
+    }
+    /* Publish a stable task count before workers read it for progress reporting. */
+    size_t i = 0;
+    for (Geometry *geom : scene->geometry) {
+      if (geom->is_modified() || geom->need_update_bvh_for_offset) {
+        i += geom->need_build_bvh(bvh_layout);
+        bvh_task_pool_.push([geom, device, dscene, scene, &progress, i, num_bvh] {
           geom->compute_bvh(device, dscene, &scene->params, &progress, i, num_bvh);
         });
       }
@@ -1152,6 +1162,10 @@ void GeometryManager::device_update(Device *device,
 
     TaskPool::Summary summary;
     bvh_task_pool_.wait_work(&summary);
+    if (getenv("BLENDERCLI_RENDER_TRACE")) {
+      fprintf(stderr, "CLI_BVH objects=%zu refit_candidates=%zu pool_ms=%.3f\n",
+              num_bvh, refit_candidates, 1000.0 * (time_dt() - build_start));
+    }
     LOG_DEBUG << "Objects BVH build pool statistics:\n" << summary.full_report();
   }
 

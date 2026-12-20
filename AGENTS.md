@@ -19,6 +19,14 @@ $b = if ($env:BLENDERCLI_EXE) { $env:BLENDERCLI_EXE }
 
 If the executable is missing, see [setup and builds](README.md). Run only trusted scripts. For an existing scene, read `open` and its optional `subdivision_warnings` before requesting evaluated geometry. Use `inspect` for bounds and the scene inventory.
 
+## Default animation workflow
+
+Use the installed BlenderCLI build and keep the entire sequence in one process. Use persistent Cycles data and OptiX where available. Leave BLENDERCLI_ANIMATION unset for the native refit default. Use 0 only for diagnostics or an explicit compatibility run. Preserve authored image quality.
+
+For animation scripts, wrap the frame loop once in `with bl_animation.render_batches() as plan:` for compatible skinned parts. Keep the original blend intact and never save inside that context. Use explicit safe members if the scene has object-dependent shading or passes. Avoid joining objects that must keep separate identities. Run `bl_animation.subdivision_budget()` before evaluating a dense scene and inspect limit-surface costs. Never silently reduce the authored subdivision levels.
+
+Compare warm identical poses with the same denoiser when testing performance. Check first, mid-stride and last frames for artifacts and decode the final video. See [animation rendering](cli/ANIMATION.md) for fallback cases, memory estimates and timing traces.
+
 ## Use the engine before writing geometry helpers
 
 For modelling jobs, start with `shape guide '{}'` on every platform. Choose the relevant rows below. Run the matching recipe once in a **separate empty process** or inspect its steps if you already tested this installation. Then use the relevant operations on the actual asset. A demo run alone does not check the asset.

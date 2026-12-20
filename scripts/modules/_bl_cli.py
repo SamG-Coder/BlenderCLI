@@ -581,6 +581,9 @@ def file_action(verb, path):
             raise ValueError("save requires a .blend file")
         invoke("wm.save_as_mainfile", {"filepath": str(path), "check_existing": False})
     elif verb == "render":
+        if os.getenv("BLENDERCLI_SUBDIV_MIB"):
+            from bl_animation import subdivision_budget
+            subdivision_budget()
         formats = {"png": "PNG", "jpg": "JPEG", "jpeg": "JPEG", "exr": "OPEN_EXR",
                "webp": "WEBP", "tif": "TIFF", "tiff": "TIFF"}
         if ext not in formats:

@@ -113,6 +113,10 @@ The selected device metadata is cached once per worker process. A fresh process 
 
 See [Cycles timings and car comparison](CYCLES.md).
 
+## Animation rendering
+
+See [persistent animation rendering](ANIMATION.md) for default OptiX refits, render-only mesh batches, subdivision budgeting and native timing traces.
+
 ## Scope
 
 The C++ entry point owns dispatch and the standalone `probe` file index. Other verbs use Blender's embedded Python. Use `help` for signatures and shape parameters. `add`, `copies`, `edit`, `modifier`, `material`, `aim` and `key` use named data directly. Copies share the source's data. `get` and `set` use RNA paths starting with scene, context or data. `validate` checks temporary evaluated meshes for empty geometry and invalid data. It does not establish watertightness or artistic quality. GLB export applies modifiers. Use `op` for custom export settings.
