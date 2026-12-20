@@ -4,6 +4,8 @@ BlenderCLI is an independent modified distribution of Blender. Blender Foundatio
 
 ## Changes and provenance
 
+- **21 December 2026** — v0.5.0 adds native triangle self-intersection checks, persistent OptiX animation refits, temporary render batches and a subdivision memory estimate. Windows x64 is built from the tagged sources with CUDA sm_120 and OptiX. See [animation notes](cli/ANIMATION.md).
+
 - **14 December 2026** — v0.4.0 updates the command layer, agent guide, modelling examples and tests. Changes include subdivision preflight, calibrated multi-view fitting, panel construction, surface detail, fibres and sampled assembly motion. The native executables come from the verified v0.3.0 archives. The Mac app is re-signed after the update. The GLB viewer and its model live in a separate project.
 
 - **13 December 2026** — added Linux x64 and Apple Silicon packages. The Mac build connects the offscreen Metal context, reports initialization failures on stderr, and skips paravirtual Metal devices during automatic Cycles selection. Its bundle uses the BlenderCLI icon and identifier and registers no document types.
